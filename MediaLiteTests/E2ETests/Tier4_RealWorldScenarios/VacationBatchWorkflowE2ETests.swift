@@ -104,21 +104,21 @@ final class VacationBatchWorkflowE2ETests: XCTestCase {
 
         // Photo 8: Boarding Pass PNG screenshot with alpha transparency
         let png1 = try SyntheticAssetGenerator.createPNG(
-            width: 600, height: 400,
+            width: 1200, height: 800,
             hasAlpha: true
         )
         inputURLs.append(png1)
 
         // Photo 9: Map Overlay PNG with alpha transparency
         let png2 = try SyntheticAssetGenerator.createPNG(
-            width: 400, height: 400,
+            width: 1000, height: 1000,
             hasAlpha: true
         )
         inputURLs.append(png2)
 
         // Photo 10: Scenic Postcard PNG without alpha (opaque)
         let png3 = try SyntheticAssetGenerator.createPNG(
-            width: 700, height: 500,
+            width: 1400, height: 1000,
             hasAlpha: false
         )
         inputURLs.append(png3)
@@ -126,9 +126,11 @@ final class VacationBatchWorkflowE2ETests: XCTestCase {
         generatedURLs.append(contentsOf: inputURLs)
         XCTAssertEqual(inputURLs.count, 10, "Vacation batch must contain exactly 10 media items")
 
-        // Step 2: Configure batch compression with MEDIUM quality (balanced 75% quality, 87% scale)
+        // Step 2: Configure batch compression with MEDIUM quality (balanced 75% quality, 640px ceiling)
         let strength = CompressionStrength.medium
-        let compressor = PhotoCompressorService()
+        var settings = EncodingSettings()
+        settings.resolution = .compact
+        let compressor = PhotoCompressorService(settings: settings)
 
         // Step 3: Execute concurrent batch compression
         var compressionResults: [PhotoCompressionResult] = []

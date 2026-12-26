@@ -46,7 +46,7 @@ final class MediaCombinationsE2ETests: XCTestCase {
     // MARK: - Group 1: Formats x CompressionStrength (Pairwise Combinations)
 
     /// Pairwise Combination 1: JPEG x LOW CompressionStrength.
-    /// Verifies light compression (~90% quality, 95% scale), retaining EXIF metadata and high visual detail.
+    /// Verifies light compression (~90% quality), retaining EXIF metadata and high visual detail.
     func testPairwise_JPEG_withLowCompressionStrength() async throws {
         let inputURL = try SyntheticAssetGenerator.createJPEG(
             width: 400,
@@ -81,7 +81,7 @@ final class MediaCombinationsE2ETests: XCTestCase {
     }
 
     /// Pairwise Combination 2: JPEG x HIGH CompressionStrength.
-    /// Verifies aggressive compression (~55% quality, 74% scale) with significant byte reduction.
+    /// Verifies aggressive compression (~55% quality) with significant byte reduction.
     func testPairwise_JPEG_withHighCompressionStrength() async throws {
         let inputURL = try SyntheticAssetGenerator.createJPEG(
             width: 500,
@@ -114,7 +114,7 @@ final class MediaCombinationsE2ETests: XCTestCase {
     }
 
     /// Pairwise Combination 3: PNG with Alpha x MEDIUM CompressionStrength.
-    /// Verifies proportional dimension downsampling while strictly preserving alpha transparency.
+    /// Verifies original dimensions while strictly preserving alpha transparency.
     func testPairwise_PNGWithAlpha_withMediumCompressionStrength() async throws {
         let inputURL = try SyntheticAssetGenerator.createPNG(
             width: 300,
@@ -147,7 +147,7 @@ final class MediaCombinationsE2ETests: XCTestCase {
     }
 
     /// Pairwise Combination 4: PNG with Alpha x HIGH CompressionStrength.
-    /// Verifies high dimension downsampling on transparent images without color degradation or alpha clipping.
+    /// Verifies original dimensions on transparent images without color degradation or alpha clipping.
     func testPairwise_PNGWithAlpha_withHighCompressionStrength() async throws {
         let inputURL = try SyntheticAssetGenerator.createPNG(
             width: 400,
@@ -207,7 +207,7 @@ final class MediaCombinationsE2ETests: XCTestCase {
     }
 
     /// Pairwise Combination 6: PNG Opaque x MEDIUM CompressionStrength.
-    /// Verifies balanced downsampling for opaque PNG graphics.
+    /// Verifies original dimensions for opaque PNG graphics.
     func testPairwise_PNGOpaque_withMediumCompressionStrength() async throws {
         let inputURL = try SyntheticAssetGenerator.createPNG(
             width: 320,

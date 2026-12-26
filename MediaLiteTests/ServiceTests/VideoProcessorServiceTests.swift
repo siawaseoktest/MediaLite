@@ -244,8 +244,8 @@ final class VideoProcessorServiceTests: XCTestCase {
             let expectedWidth = CGFloat(initialWidth)
             let expectedHeight = CGFloat(initialHeight)
 
-            XCTAssertEqual(outputSize.width, expectedWidth, accuracy: 2.0, "Width should be downscaled proportionally")
-            XCTAssertEqual(outputSize.height, expectedHeight, accuracy: 2.0, "Height should be downscaled proportionally")
+            XCTAssertEqual(outputSize.width, expectedWidth, accuracy: 2.0, "Width should match the original without a limit")
+            XCTAssertEqual(outputSize.height, expectedHeight, accuracy: 2.0, "Height should match the original without a limit")
 
             // Verify H.264 codec
             let formatDescriptions = try await videoTrack.load(.formatDescriptions)
