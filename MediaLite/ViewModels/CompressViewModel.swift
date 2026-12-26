@@ -104,6 +104,7 @@ public final class CompressViewModel: ObservableObject {
     
     // MARK: - Batch Progress
     @Published public var isProcessing: Bool = false
+    @Published private(set) var batchCount = 0
     @Published public var overallProgress: Double = 0.0
     @Published public var currentProcessingIndex: Int = 0
     @Published public var currentProcessingFileName: String = ""
@@ -308,6 +309,7 @@ public final class CompressViewModel: ObservableObject {
         let batch = isCompleted ? failedItems : selectedItems
         guard !batch.isEmpty else { return }
         let autoSave = (settingsOverride ?? .load()).autoSaveToLibrary
+        batchCount = batch.count
         failedItems = batch
         isProcessing = true
         isCompleted = false

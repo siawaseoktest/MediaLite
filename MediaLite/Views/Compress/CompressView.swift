@@ -10,6 +10,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import PhotosUI
+import ImageIO
 
 @MainActor
 public struct CompressView: View {
@@ -275,7 +276,7 @@ public struct CompressView: View {
     private var processingView: some View {
         VStack(spacing: 24) {
             VStack(spacing: 12) {
-                ProgressView(value: viewModel.overallProgress, total: 1.0)
+                ProgressView(value: viewModel.batchCount == 1 ? nil : viewModel.overallProgress, total: 1.0)
                     .progressViewStyle(.linear)
                     .tint(DesignSystem.Colors.accent)
                 
@@ -287,12 +288,12 @@ public struct CompressView: View {
                     
                     Spacer()
                     
-                    Text("\(Int(viewModel.overallProgress * 100))%")
+                    Text(viewModel.batchCount == 1 ? "" : "\(Int(viewModel.overallProgress * 100))%")
                         .font(DesignSystem.Fonts.caption)
                         .foregroundStyle(DesignSystem.Colors.secondaryText)
                 }
                 
-                Text("Compressing \(viewModel.currentProcessingIndex + 1) of \(viewModel.selectedItems.count)...")
+                Text("Compressing \(viewModel.currentProcessingIndex + 1) of \(viewModel.batchCount)...")
                     .font(DesignSystem.Fonts.subheadline)
                     .foregroundStyle(DesignSystem.Colors.secondaryText)
             }
@@ -406,7 +407,7 @@ public struct CompressView: View {
                 .font(DesignSystem.Fonts.headline)
                 .foregroundStyle(DesignSystem.Colors.primaryText)
             
-            VStack(spacing: 8) {
+            LazyVStack(spacing: 8) {
                 ForEach(Array(viewModel.compressionResults.enumerated()), id: \.offset) { index, result in
                     let item = viewModel.resultItems[result.compressedURL]
                     individualResultRow(for: result, item: item, index: index)
@@ -421,7 +422,7 @@ public struct CompressView: View {
         
         return HStack(spacing: 12) {
             // Thumbnail
-            individualThumbnailView(for: result, item: item)
+            ResultThumbnail(url: result.compressedURL, id: item?.id)
             
             // File Name & Sizes
             VStack(alignment: .leading, spacing: 3) {
@@ -458,32 +459,48 @@ public struct CompressView: View {
         .accessibilityIdentifier("compression_result_row_\(index)")
     }
     
-    @ViewBuilder
-    private func individualThumbnailView(for result: PhotoCompressionResult, item: MediaItem?) -> some View {
+}
+
+private actor ThumbnailCache {
+    static let shared = ThumbnailCache()
+    private let cache = NSCache<NSUUID, CGImage>()
+
+    init() { cache.totalCostLimit = 8 * 1024 * 1024 }
+
+    func image(at url: URL, id: UUID?) -> CGImage? {
+        guard !Task.isCancelled else { return nil }
+        if let id, let hit = cache.object(forKey: id as NSUUID) { return hit }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 120,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        if let id { cache.setObject(image, forKey: id as NSUUID, cost: image.bytesPerRow * image.height) }
+        return image
+    }
+}
+
+private struct ResultThumbnail: View {
+    let url: URL
+    let id: UUID?
+    @State private var thumbnail: CGImage?
+
+    var body: some View {
         Group {
-            if let thumbnailData = item?.thumbnailData, let uiImage = UIImage(data: thumbnailData) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
-            } else if let uiImage = UIImage(contentsOfFile: result.compressedURL.path) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
-            } else if let uiImage = UIImage(contentsOfFile: result.originalURL.path) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
+            if let thumbnail {
+                Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
             } else {
                 Image(systemName: "photo.fill")
-                    .font(.title3)
-                    .foregroundStyle(DesignSystem.Colors.accent)
             }
         }
         .frame(width: 40, height: 40)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(DesignSystem.Colors.accent.opacity(0.12))
-        )
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .task(id: url) {
+            let image = await ThumbnailCache.shared.image(at: url, id: id)
+            if !Task.isCancelled { thumbnail = image }
+        }
     }
 }
