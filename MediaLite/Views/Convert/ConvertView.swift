@@ -130,7 +130,9 @@ public struct ConvertView: View {
     
     private var configurationView: some View {
         VStack(spacing: 20) {
-            TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
+            if viewModel.optionCompress {
+                TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
+            }
             Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
                 ForEach(ResolutionLimit.allCases, id: \.self) { limit in
                     Text(limit.label).tag(limit)
@@ -140,7 +142,7 @@ public struct ConvertView: View {
             modeSelectorSection
             
             // Strength Selector
-            strengthSelectorSection
+            strengthSelectorSection.disabled(!viewModel.optionCompress)
             
             // Video Selection Drop Zone or Video Metadata Inspector Card
             if viewModel.selectedVideoURL == nil {
@@ -255,19 +257,36 @@ public struct ConvertView: View {
     
     private var modeSelectorSection: some View {
         VStack {
-            Picker("Video codec", selection: $viewModel.encoding.codec) {
-                Text(LocalizedStringKey(viewModel.selectedMode.title)).tag(EncodingSettings.Codec.automatic)
+            Picker("Video mode", selection: Binding(
+                get: { viewModel.selectedMode },
+                set: { viewModel.applyModeSelection($0) }
+            )) {
+                ForEach(VideoProcessingMode.allCases, id: \.self) { mode in
+                    Text(LocalizedStringKey(mode.title)).tag(mode)
+                }
+            }
+            .accessibilityIdentifier("picker_video_mode")
+            if viewModel.selectedMode == .reduceSize {
+                Picker("Video codec", selection: $viewModel.encoding.codec) {
+                Text("Automatic codec").tag(EncodingSettings.Codec.automatic)
                 Text("HEVC (smaller)").tag(EncodingSettings.Codec.hevc)
                 Text("H.264 (compatible)").tag(EncodingSettings.Codec.h264)
             }
-            .accessibilityIdentifier("picker_video_mode")
+            }
             Picker("Frame rate limit", selection: $viewModel.encoding.fpsLimit) {
                 Text("Original frame rate").tag(0)
                 Text("30 FPS").tag(30)
                 Text("24 FPS").tag(24)
             }
             if viewModel.isHDRVideo {
-                Text("HDR will be converted to SDR").font(.caption)
+                Toggle("Convert HDR to SDR", isOn: Binding(
+                    get: { !viewModel.canKeepHDR || viewModel.optionToneMapping },
+                    set: { viewModel.optionToneMapping = $0 }
+                ))
+                .disabled(!viewModel.canKeepHDR)
+                if !viewModel.canKeepHDR {
+                    Text("HDR requires original resolution, HEVC and HLG or PQ.").font(.caption)
+                }
             }
         }
     }
@@ -339,7 +358,7 @@ public struct ConvertView: View {
     private var resultsView: some View {
         VStack(spacing: 20) {
             if let result = viewModel.conversionResult {
-                if let limit = viewModel.encoding.targetBytes, result.processedSize > limit {
+                if viewModel.optionCompress, let limit = viewModel.encoding.targetBytes, result.processedSize > limit {
                     Label("Target size missed", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 }

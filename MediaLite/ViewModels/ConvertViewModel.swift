@@ -144,6 +144,10 @@ public final class ConvertViewModel: ObservableObject {
         selectedVideoURL != nil && (videoMetadata?.isHDR == true)
     }
     
+    var canKeepHDR: Bool {
+        selectedMode == .reduceSize && encoding.codec != .h264 && encoding.resolution == .original
+    }
+
     // MARK: - Live Progress
     @Published public var isConverting: Bool = false
     @Published public var conversionProgress: Double = 0.0
@@ -340,6 +344,19 @@ public final class ConvertViewModel: ObservableObject {
     
     public func startConversion() {
         guard let sourceURL = selectedVideoURL, !isConverting, !isSaving, !isCompleted, !isLoadingVideo, !isImporting else { return }
+        var options = encoding
+        if !optionCompress { options.targetBytes = nil }
+        options.toneMapHDR = optionToneMapping || !canKeepHDR
+        if let info = videoMetadata {
+            do {
+                _ = try options.audioBudget(seconds: info.duration, hasAudio: info.hasAudio,
+                                            preferred: optionCompress ? selectedStrength.audioRate : 192_000)
+            } catch {
+                errorMessage = error.localizedDescription
+                showErrorAlert = true
+                return
+            }
+        }
         let autoSave = (settingsOverride ?? .load()).autoSaveToLibrary
         isSavedToLibrary = false
         
@@ -354,7 +371,7 @@ public final class ConvertViewModel: ObservableObject {
         let destinationExt = preserveMOV ? "mov" : "mp4"
         let destinationURL = tempFileManager.reserve(extension: destinationExt, originalName: sourceFileName)
         
-        let (stream, task) = videoProcessor.configured(with: encoding).processVideo(
+        let (stream, task) = videoProcessor.configured(with: options).processVideo(
             at: sourceURL,
             mode: selectedMode,
             strength: selectedStrength,

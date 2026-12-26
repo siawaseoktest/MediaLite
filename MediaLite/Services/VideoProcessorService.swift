@@ -19,6 +19,7 @@ import Foundation
 import AVFoundation
 import CoreMedia
 import CoreVideo
+import VideoToolbox
 
 // MARK: - VideoProcessingError
 
@@ -182,7 +183,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         let preferredTransform = try await videoTrack.load(.preferredTransform)
         let isHDR = await Self.isHDRVideo(track: videoTrack)
 
-        let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         let hasAudio = !audioTracks.isEmpty
 
         var codecName = "H.264"
@@ -348,7 +349,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         let preferredTransform = (try? await videoTrack.load(.preferredTransform)) ?? .identity
         let isHDR = await Self.isHDRVideo(track: videoTrack)
 
-        let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         let hasAudio = !audioTracks.isEmpty
 
         try Task.checkCancellation()
@@ -395,10 +396,13 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         }
 
         let targetCodec: AVVideoCodecType
-        switch settings.codec {
-        case .automatic: targetCodec = mode == .reduceSize ? sourceCodec : .h264
-        case .h264: targetCodec = .h264
-        case .hevc: targetCodec = .hevc
+        let preserveHDR = isHDR && !settings.toneMapHDR
+        if mode != .reduceSize || settings.codec == .h264 {
+            targetCodec = .h264
+        } else if preserveHDR || settings.codec == .hevc {
+            targetCodec = .hevc
+        } else {
+            targetCodec = sourceCodec
         }
 
         guard naturalSize.width >= 2, naturalSize.height >= 2 else {
@@ -411,19 +415,50 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         let nominal = Double((try? await videoTrack.load(.nominalFrameRate)) ?? 0)
         let sourceFPS = nominal.isFinite && nominal > 0 ? min(nominal, 1000) : 30
         let fps = settings.fpsLimit > 0 ? min(sourceFPS, Double(settings.fpsLimit)) : sourceFPS
-        let audioRate = hasAudio ? strength.audioRate : 0
+        let compatibility = mode == .improveCompatibility
+        let audioRate = try settings.audioBudget(seconds: durationSeconds, hasAudio: hasAudio,
+                                                 preferred: compatibility ? 192_000 : strength.audioRate)
         let estimate = Double((try? await videoTrack.load(.estimatedDataRate)) ?? 0)
         let sourceRate = estimate.isFinite && estimate > 0 ? estimate : Double(originalByteSize) * 8 / durationSeconds
         let budget = settings.videoBudget(seconds: durationSeconds, audio: audioRate)
         let desired = budget ?? strength.videoRate(size: outputSize, fps: fps, hevc: targetCodec == .hevc)
-        let targetBitrate = max(1, Int(min(sourceRate, Double(desired))))
+        let targetBitrate: Int
+        if compatibility && budget == nil {
+            // H.264 needs extra headroom when transcoding an efficient HEVC source.
+            let rate = sourceRate * (sourceCodec == .hevc ? 1.6 : 1)
+            targetBitrate = Int(min(1_000_000_000, max(16_000, rate)))
+        } else {
+            targetBitrate = max(1, Int(min(sourceRate, Double(desired))))
+        }
+
+        var color: [String: Any] = [
+            AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+            AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+            AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2
+        ]
+        if preserveHDR {
+            let descriptions = try await videoTrack.load(.formatDescriptions)
+            guard targetCodec == .hevc, outputSize == naturalSize,
+                  let description = descriptions.first,
+                  let extensions = CMFormatDescriptionGetExtensions(description) as? [CFString: Any],
+                  let transfer = extensions[kCVImageBufferTransferFunctionKey] as? String,
+                  transfer == (kCVImageBufferTransferFunction_ITU_R_2100_HLG as String) ||
+                  transfer == (kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String) else {
+                throw VideoProcessingError.transcodeFailed(String(localized: "HDR requires original resolution, HEVC and HLG or PQ."))
+            }
+            color = [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020,
+                AVVideoTransferFunctionKey: transfer,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020
+            ]
+        }
 
         // 7. Configure AVAssetWriter
         guard let writer = try? AVAssetWriter(outputURL: destinationURL, fileType: outputFileType) else {
             throw VideoProcessingError.destinationCreationFailed(destinationURL)
         }
 
-        // Video compression settings: Rec. 709 SDR tone mapping
+        // Use Main10 only on the HDR preservation path.
         var compressionProps: [String: Any] = [
             AVVideoAverageBitRateKey: targetBitrate,
             AVVideoMaxKeyFrameIntervalKey: max(1, Int((fps * 2).rounded())),
@@ -434,18 +469,21 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             compressionProps[AVVideoProfileLevelKey] = AVVideoProfileLevelH264MainAutoLevel
         }
 
+        if preserveHDR {
+            compressionProps[AVVideoProfileLevelKey] = kVTProfileLevel_HEVC_Main10_AutoLevel
+        }
+
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: targetCodec,
             AVVideoWidthKey: targetWidth,
             AVVideoHeightKey: targetHeight,
-            AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2
-            ],
+            AVVideoColorPropertiesKey: color,
             AVVideoCompressionPropertiesKey: compressionProps
         ]
 
+        guard writer.canApply(outputSettings: videoSettings, forMediaType: .video) else {
+            throw VideoProcessingError.transcodeFailed(String(localized: "Video settings unsupported on this device"))
+        }
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         videoInput.expectsMediaDataInRealTime = false
         // Preserve orientation / rotation transform
@@ -492,7 +530,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         }
 
         let readerVideoOutput: AVAssetReaderOutput
-        if isHDR || outputSize != naturalSize {
+        if (isHDR && !preserveHDR) || outputSize != naturalSize {
             let composition = try await Self.buildSDRVideoComposition(
                 for: asset,
                 track: videoTrack,
@@ -507,7 +545,9 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         } else {
             readerVideoOutput = AVAssetReaderTrackOutput(
                 track: videoTrack,
-                outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)]
+                outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: Int(preserveHDR
+                    ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                    : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)]
             )
         }
 

@@ -195,3 +195,9 @@
 "Saved %@ (-%.1f%%)" = "%@ 削減 (-%.1f%%)";
 "Increased by %@ (+%.1f%%)" = "%@ 増加 (+%.1f%%)";
 "Long edge %d px" = "長辺 %d px";
+"Video mode" = "動画処理モード";
+"Automatic codec" = "自動選択";
+"Convert HDR to SDR" = "HDRをSDRに変換";
+"Target too small. Increase the size or shorten the video." = "目標容量が小さすぎます。容量を増やすか動画を短くしてください。";
+"HDR requires original resolution, HEVC and HLG or PQ." = "HDRの維持にはサイズ削減モード、元の解像度、HEVC、HLGまたはPQが必要です。";
+"Video settings unsupported on this device" = "この端末は指定の動画設定に対応していません。";

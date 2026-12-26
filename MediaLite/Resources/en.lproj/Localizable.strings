@@ -195,3 +195,9 @@
 "Saved %@ (-%.1f%%)" = "Saved %@ (-%.1f%%)";
 "Increased by %@ (+%.1f%%)" = "Increased by %@ (+%.1f%%)";
 "Long edge %d px" = "Long edge %d px";
+"Video mode" = "Video mode";
+"Automatic codec" = "Automatic codec";
+"Convert HDR to SDR" = "Convert HDR to SDR";
+"Target too small. Increase the size or shorten the video." = "Target too small. Increase the size or shorten the video.";
+"HDR requires original resolution, HEVC and HLG or PQ." = "HDR requires original resolution, HEVC and HLG or PQ.";
+"Video settings unsupported on this device" = "Video settings unsupported on this device";

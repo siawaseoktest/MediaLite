@@ -109,8 +109,20 @@ public struct EncodingSettings: Sendable {
     public var keepLocation = true
     public enum Codec: Sendable, Hashable { case automatic, h264, hevc }
     public var codec: Codec = .automatic
+    public var toneMapHDR = true
     public var fpsLimit = 0
     public var targetBytes: Int64?
+
+    func audioBudget(seconds: Double, hasAudio: Bool, preferred: Int) throws -> Int {
+        guard let targetBytes else { return hasAudio ? preferred : 0 }
+        let available = Double(targetBytes) * 8 * 0.92 / seconds
+        let rates = hasAudio ? [192_000, 128_000, 96_000, 64_000] : [0]
+        guard seconds > 0, available.isFinite,
+              let rate = rates.first(where: { $0 <= preferred && Double($0 + 16_000) <= available }) else {
+            throw VideoProcessingError.transcodeFailed(String(localized: "Target too small. Increase the size or shorten the video."))
+        }
+        return rate
+    }
 
     func videoBudget(seconds: Double, audio: Int) -> Int? {
         guard let targetBytes, seconds.isFinite, seconds > 0 else { return nil }
