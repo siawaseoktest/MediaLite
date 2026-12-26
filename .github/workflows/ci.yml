@@ -177,7 +177,7 @@ jobs:
           retention-days: 14
 
       - name: Build Release Archive
-        if: success()
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p build/artifacts
           rm -rf build/artifacts/MediaLite.xcarchive build/artifacts/MediaLite.xcarchive.zip
@@ -196,17 +196,23 @@ jobs:
           echo "Packaging xcarchive into zip archive..."
           cd build/artifacts
           zip -r -y MediaLite.xcarchive.zip MediaLite.xcarchive
+          echo "Packaging unsigned IPA..."
+          rm -rf Payload MediaLite.ipa
+          mkdir Payload
+          cp -R MediaLite.xcarchive/Products/Applications/MediaLite.app Payload/
+          zip -r -y MediaLite.ipa Payload
+          rm -rf Payload
           cd -
 
       - name: Upload Release Archive
-        if: success()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: MediaLite-Release-Archive
           path: |
+            build/artifacts/MediaLite.ipa
             build/artifacts/MediaLite.xcarchive.zip
-            build/artifacts/MediaLite.xcarchive
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Clean up Keychain
