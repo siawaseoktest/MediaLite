@@ -48,6 +48,8 @@ private final class MockPhotoCompressor: PhotoCompressorProtocol, @unchecked Sen
 
 private final class MockPhotoLibrary: PhotoLibraryProtocol, @unchecked Sendable {
     var authorizationStatus: PHAuthorizationStatus = .authorized
+    var failedAttempts: Set<Int> = []
+    var attempts: [URL] = []
     var saveImageCallCount: Int = 0
     var saveVideoCallCount: Int = 0
     var shouldFail: Bool = false
@@ -61,9 +63,11 @@ private final class MockPhotoLibrary: PhotoLibraryProtocol, @unchecked Sendable 
     }
 
     func saveImage(at fileURL: URL) async throws -> String {
+        attempts.append(fileURL)
         if shouldFail {
             throw PhotoLibraryError.saveFailed("Mock photo library save error")
         }
+        if failedAttempts.contains(attempts.count) { throw CocoaError(.fileWriteOutOfSpace) }
         saveImageCallCount += 1
         return "asset-image-\(saveImageCallCount)"
     }
@@ -310,5 +314,34 @@ final class CompressViewModelTests: XCTestCase {
         )
 
         XCTAssertEqual(viewModel.selectedQuality, .high)
+    }
+}
+
+extension CompressViewModelTests {
+    @MainActor
+    func testPartialAutoSaveRetriesOnlyFailedOutputs() async throws {
+        mockLibrary.failedAttempts = [1, 5, 10]
+        let model = CompressViewModel(compressor: mockCompressor, historyStorage: historyStore,
+                                      photoLibrary: mockLibrary, appSettings: AppSettings(autoSaveToLibrary: true))
+        defer { model.clearSelection() }
+        for index in 1...10 {
+            await model.addMediaItem(at: createTestFile(named: "\(index).jpg", byteCount: 1024), originalFormat: .jpeg)
+        }
+        model.startCompression()
+        for _ in 0..<200 where model.isProcessing || model.isSaving {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertFalse(model.isSavedToLibrary)
+        XCTAssertTrue(model.showErrorAlert)
+        XCTAssertEqual(model.savedURLs.count, 7)
+        let partial = try await historyStore.loadHistory()
+        XCTAssertEqual(partial.filter(\.isSavedToLibrary).count, 7)
+        let missing = Set(mockLibrary.attempts).subtracting(model.savedURLs)
+        await model.saveAllToLibrary()
+        XCTAssertTrue(model.isSavedToLibrary)
+        XCTAssertEqual(mockLibrary.attempts.count, 13)
+        XCTAssertEqual(Set(mockLibrary.attempts.suffix(3)), missing)
+        let complete = try await historyStore.loadHistory()
+        XCTAssertEqual(complete.filter(\.isSavedToLibrary).count, 10)
     }
 }

@@ -403,3 +403,27 @@ final class ConvertViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.optionToneMapping)
     }
 }
+
+extension ConvertViewModelTests {
+    @MainActor
+    func testFailedVideoAutoSaveRetainsOutputAndRetries() async throws {
+        mockLibrary.shouldFail = true
+        let model = ConvertViewModel(videoProcessor: mockProcessor, historyStorage: historyStore,
+                                     photoLibrary: mockLibrary, appSettings: AppSettings(autoSaveToLibrary: true))
+        defer { model.resetSelection() }
+        try await model.loadVideo(from: createTestVideoFile())
+        model.startConversion()
+        for _ in 0..<200 where model.isConverting || model.isSaving {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(model.showErrorAlert)
+        XCTAssertFalse(model.isSavedToLibrary)
+        let output = try XCTUnwrap(model.conversionResult?.processedURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
+        mockLibrary.shouldFail = false
+        await model.saveToPhotoLibrary()
+        XCTAssertTrue(model.isSavedToLibrary)
+        let history = try await historyStore.loadHistory()
+        XCTAssertEqual(history.first?.isSavedToLibrary, true)
+    }
+}
