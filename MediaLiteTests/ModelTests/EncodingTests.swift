@@ -115,3 +115,97 @@ extension EncodingTests {
         XCTAssertNil(props[kCGImagePropertyGPSDictionary])
     }
 }
+
+extension EncodingTests {
+    func testImportUsesImageContentAndProtectsActiveCopies() async throws {
+        let files = TempFileManager(tempSubdirectoryName: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: files.baseDirectory) }
+        let source = files.baseDirectory.appendingPathComponent("旅行_京都.png")
+        try SyntheticAssetGenerator.createJPEG(destinationURL: source)
+        let item = try await MediaFileImporter.load(source, photo: true, files: files)
+        let local = try XCTUnwrap(item.url)
+        XCTAssertNotEqual(source, local)
+        XCTAssertEqual(try Data(contentsOf: local), try Data(contentsOf: source))
+        XCTAssertEqual(item.format, .jpeg)
+        XCTAssertEqual(item.suggestedFileName, source.lastPathComponent)
+        let out = files.reserve(extension: "jpg", originalName: item.suggestedFileName)
+        let other = files.reserve(extension: "jpg", originalName: item.suggestedFileName)
+        XCTAssertEqual(out.lastPathComponent, "旅行_京都_compressed.jpg")
+        XCTAssertNotEqual(other, out)
+        try Data([1]).write(to: out)
+        try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: local.path)
+        try files.purgeOrphanedTempFiles(olderThan: 1)
+        try files.purgeAllTempFiles()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: local.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: out.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertThrowsError(try MediaFileImporter.validatePhoto(.png, imageCount: 2))
+        XCTAssertThrowsError(try MediaFileImporter.validatePhoto(.tiff, imageCount: 1))
+    }
+
+    func testQualityFloorsAndEarlyExit() {
+        for (strength, floor) in [(CompressionStrength.low, 0.8), (.medium, 0.6), (.high, 0.4)] {
+            XCTAssertEqual(strength.minimumQuality, CGFloat(floor))
+            var attempts: [CGFloat] = []
+            QualitySearch.run(minimum: strength.minimumQuality, closeEnough: { true }) {
+                attempts.append($0)
+                return true
+            }
+            XCTAssertEqual(attempts.count, 1)
+            XCTAssertTrue(attempts.allSatisfy { $0 >= strength.minimumQuality })
+        }
+    }
+
+    func testAdaptiveAudioAndImpossibleTargets() throws {
+        var settings = EncodingSettings()
+        settings.targetBytes = 5_000_000
+        XCTAssertThrowsError(try settings.audioBudget(seconds: 600, hasAudio: true, preferred: 192_000))
+        XCTAssertEqual(try settings.audioBudget(seconds: 600, hasAudio: false, preferred: 192_000), 0)
+        settings.targetBytes = 7_000_000
+        XCTAssertEqual(try settings.audioBudget(seconds: 600, hasAudio: true, preferred: 192_000), 64_000)
+        settings.targetBytes = 10_000_000
+        XCTAssertEqual(try settings.audioBudget(seconds: 600, hasAudio: true, preferred: 192_000), 96_000)
+    }
+
+    func testRateMatrixAndNormalizedRotations() {
+        for width in [1280, 1920, 3840] {
+            let size = CGSize(width: width, height: width * 9 / 16)
+            for hevc in [false, true] {
+                for strength in CompressionStrength.allCases {
+                    let base = strength.videoRate(size: size, fps: 30, hevc: hevc)
+                    XCTAssertEqual(strength.videoRate(size: size, fps: 60, hevc: hevc), base * 2, accuracy: 1)
+                }
+            }
+            let scaled = ResolutionLimit.compact.size(for: size, video: true)
+            for turns in 1...3 {
+                var rotation = CGAffineTransform(rotationAngle: CGFloat(turns) * .pi / 2)
+                rotation.tx = size.height
+                rotation.ty = size.width
+                let transform = VideoMetadata.normalized(rotation, for: scaled)
+                let bounds = CGRect(origin: .zero, size: scaled).applying(transform)
+                XCTAssertEqual(bounds.minX, 0, accuracy: 0.001)
+                XCTAssertEqual(bounds.minY, 0, accuracy: 0.001)
+                XCTAssertEqual(bounds.width, turns == 2 ? 640 : 360, accuracy: 0.001)
+                XCTAssertEqual(bounds.height, turns == 2 ? 360 : 640, accuracy: 0.001)
+            }
+        }
+    }
+
+    func testExifCaptureDatePolicy() async throws {
+        let source = try SyntheticAssetGenerator.createJPEG(hasExif: true)
+        defer { try? FileManager.default.removeItem(at: source) }
+        for keep in [true, false] {
+            let destination = TempFileManager.shared.createTempFileURL(extension: "jpg")
+            defer { try? FileManager.default.removeItem(at: destination) }
+            var settings = EncodingSettings()
+            settings.photoFormat = .jpeg
+            settings.keepMetadata = keep
+            _ = try await PhotoCompressorService(settings: settings).compressPhoto(
+                at: source, strength: .low, destinationURL: destination)
+            let image = try XCTUnwrap(CGImageSourceCreateWithURL(destination as CFURL, nil))
+            let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any])
+            let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any]
+            XCTAssertEqual(exif?[kCGImagePropertyExifDateTimeOriginal] as? String, keep ? "2026:01:01 12:00:00" : nil)
+        }
+    }
+}

@@ -576,6 +576,23 @@ final class Tier5_ServicesAdversarialTests: XCTestCase {
     // MARK: - Vector 3: Metadata & Exif Corner Cases (Tests 12-17)
     // =========================================================================
 
+    func testGPSOptInRequiresMetadata() async throws {
+        let source = try createJPEGWithGPS(latitude: 35, latitudeRef: "N", longitude: 139,
+                                           longitudeRef: "E", altitude: 10, altitudeRef: 0)
+        for (metadata, location) in [(false, true), (true, false), (true, true)] {
+            var settings = EncodingSettings()
+            settings.keepMetadata = metadata
+            settings.keepLocation = location
+            settings.photoFormat = .jpeg
+            let destination = trackURL(tempFileManager.createTempFileURL(extension: "jpg"))
+            _ = try await PhotoCompressorService(settings: settings).compressPhoto(
+                at: source, strength: .low, destinationURL: destination)
+            let image = try XCTUnwrap(CGImageSourceCreateWithURL(destination as CFURL, nil))
+            let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any])
+            XCTAssertEqual(props[kCGImagePropertyGPSDictionary] != nil, metadata && location)
+        }
+    }
+
     /// 12. GPS direction reference semantics: Southern latitude ('S') and Western longitude ('W')
     /// must be negated to negative coordinates, and altitude below sea level (ref 1) must be negated.
     func testExifHelperGPSDirectionNegation_SouthAndWestHemisphere() throws {
@@ -1524,6 +1541,9 @@ final class Tier5_ViewModelAndUIStateAdversarialTests: XCTestCase {
         // Error message must indicate failure of failed items
         XCTAssertNotNil(viewModel.errorMessage)
 
+        let ids = viewModel.compressionResults.compactMap { viewModel.resultItems[$0.compressedURL]?.id }
+        XCTAssertEqual(ids, [0, 2, 4].map { viewModel.selectedItems[$0].id })
+        XCTAssertEqual(viewModel.failedItems.map(\.id), [1, 3].map { viewModel.selectedItems[$0].id })
         // Verify history contains only the 3 successful items
         let history = try await historyStore.loadHistory()
         XCTAssertEqual(history.count, 3)
