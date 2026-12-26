@@ -32,6 +32,9 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Check Swift target membership
+        run: python3 scripts/check_sources.py
+
       - name: Select Xcode Version
         run: |
           echo "Inspecting installed Xcode installations in /Applications..."
