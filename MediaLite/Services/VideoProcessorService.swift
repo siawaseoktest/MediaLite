@@ -76,6 +76,20 @@ public struct VideoMetadata: Sendable, Equatable {
     public let duration: Double
     public let naturalSize: CGSize
     public let preferredTransform: CGAffineTransform
+
+    public var displaySize: CGSize {
+        CGRect(origin: .zero, size: naturalSize).applying(preferredTransform).standardized.size
+    }
+
+    static func normalized(_ transform: CGAffineTransform, for size: CGSize) -> CGAffineTransform {
+        var result = transform
+        result.tx = 0
+        result.ty = 0
+        let bounds = CGRect(origin: .zero, size: size).applying(result)
+        result.tx = -bounds.minX
+        result.ty = -bounds.minY
+        return result
+    }
     public let isHDR: Bool
     public let hasAudio: Bool
     public let codec: String
@@ -346,7 +360,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             throw VideoProcessingError.corruptVideo("Invalid video dimensions")
         }
 
-        let preferredTransform = (try? await videoTrack.load(.preferredTransform)) ?? .identity
+        let preferredTransform = try await videoTrack.load(.preferredTransform)
         let isHDR = await Self.isHDRVideo(track: videoTrack)
 
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
@@ -487,10 +501,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         videoInput.expectsMediaDataInRealTime = false
         // Preserve orientation / rotation transform
-        var transform = preferredTransform
-        transform.tx *= outputSize.width / naturalSize.width
-        transform.ty *= outputSize.height / naturalSize.height
-        videoInput.transform = transform
+        videoInput.transform = VideoMetadata.normalized(preferredTransform, for: outputSize)
 
         guard writer.canAdd(videoInput) else {
             throw VideoProcessingError.destinationCreationFailed(destinationURL)
@@ -693,18 +704,26 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             throw VideoProcessingError.exportFailed(errorMsg)
         }
 
-        continuation?.yield(VideoProcessingProgress(fractionCompleted: 1.0, description: "Transcoding complete"))
-
-        // 12. Build and return result
+        try Task.checkCancellation()
         let processedAttrs = try FileManager.default.attributesOfItem(atPath: destinationURL.path)
         let processedByteSize = (processedAttrs[.size] as? NSNumber)?.int64Value ?? 0
+        let output = try await inspectVideo(at: destinationURL)
+        try Task.checkCancellation()
+        guard writer.status == .completed, processedByteSize > 0,
+              output.hasAudio == hasAudio, output.naturalSize == outputSize,
+              output.isHDR == preserveHDR,
+              abs(output.duration - durationSeconds) <= max(0.15, 2 / fps) else {
+            throw VideoProcessingError.exportFailed(String(localized: "Incomplete or unexpected video output"))
+        }
+        continuation?.yield(VideoProcessingProgress(fractionCompleted: 1.0, description: "Transcoding complete"))
 
         return VideoProcessingResult(
             originalURL: sourceURL,
             processedURL: destinationURL,
             originalSize: originalByteSize,
             processedSize: processedByteSize,
-            duration: durationSeconds
+            duration: output.duration,
+            displaySize: output.displaySize
         )
     }
 }

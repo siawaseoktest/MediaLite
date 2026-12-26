@@ -69,19 +69,22 @@ public struct VideoProcessingResult: Sendable, Equatable {
     public let originalSize: Int64
     public let processedSize: Int64
     public let duration: Double
+    public let displaySize: CGSize?
     
     public init(
         originalURL: URL,
         processedURL: URL,
         originalSize: Int64,
         processedSize: Int64,
-        duration: Double
+        duration: Double,
+        displaySize: CGSize? = nil
     ) {
         self.originalURL = originalURL
         self.processedURL = processedURL
         self.originalSize = originalSize
         self.processedSize = processedSize
         self.duration = duration
+        self.displaySize = displaySize
     }
     
     /// Difference in bytes (positive indicates bytes saved, negative indicates size increase).

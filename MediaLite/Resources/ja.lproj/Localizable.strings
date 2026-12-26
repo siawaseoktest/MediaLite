@@ -201,3 +201,4 @@
 "Target too small. Increase the size or shorten the video." = "目標容量が小さすぎます。容量を増やすか動画を短くしてください。";
 "HDR requires original resolution, HEVC and HLG or PQ." = "HDRの維持にはサイズ削減モード、元の解像度、HEVC、HLGまたはPQが必要です。";
 "Video settings unsupported on this device" = "この端末は指定の動画設定に対応していません。";
+"Incomplete or unexpected video output" = "出力の映像、音声、色空間または再生時間を確認できませんでした。";

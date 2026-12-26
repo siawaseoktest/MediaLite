@@ -241,7 +241,7 @@ public struct ConvertView: View {
                     // Bottom Row: Full-width Resolution (1 column)
                     StatMetricView(
                         title: "Resolution",
-                        value: "\(Int(meta.naturalSize.width)) × \(Int(meta.naturalSize.height))",
+                        value: "\(Int(meta.displaySize.width)) × \(Int(meta.displaySize.height))",
                         systemImage: "tv.fill",
                         tintColor: DesignSystem.Colors.accent
                     )
@@ -268,10 +268,10 @@ public struct ConvertView: View {
             .accessibilityIdentifier("picker_video_mode")
             if viewModel.selectedMode == .reduceSize {
                 Picker("Video codec", selection: $viewModel.encoding.codec) {
-                Text("Automatic codec").tag(EncodingSettings.Codec.automatic)
-                Text("HEVC (smaller)").tag(EncodingSettings.Codec.hevc)
-                Text("H.264 (compatible)").tag(EncodingSettings.Codec.h264)
-            }
+                    Text("Automatic codec").tag(EncodingSettings.Codec.automatic)
+                    Text("HEVC (smaller)").tag(EncodingSettings.Codec.hevc)
+                    Text("H.264 (compatible)").tag(EncodingSettings.Codec.h264)
+                }
             }
             Picker("Frame rate limit", selection: $viewModel.encoding.fpsLimit) {
                 Text("Original frame rate").tag(0)
@@ -361,6 +361,9 @@ public struct ConvertView: View {
                 if viewModel.optionCompress, let limit = viewModel.encoding.targetBytes, result.processedSize > limit {
                     Label("Target size missed", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
+                }
+                if let size = result.displaySize {
+                    Text("\(Int(size.width.rounded())) × \(Int(size.height.rounded())) px")
                 }
                 ShareLink(item: result.processedURL) { Label("Export files", systemImage: "square.and.arrow.up") }
             }
