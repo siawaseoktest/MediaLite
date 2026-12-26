@@ -123,6 +123,7 @@ public final class CompressViewModel: ObservableObject {
     private(set) var resultItems: [URL: MediaItem] = [:]
     @Published private(set) var savedURLs: Set<URL> = []
     @Published private(set) var failedItems: [MediaItem] = []
+    private var pendingHistory: Task<Void, Never>?
     private var activeTask: Task<Void, Never>? = nil
     private var processedPickerItems: Set<PhotosPickerItem> = []
     private var pickerItemMap: [UUID: PhotosPickerItem] = [:]
@@ -277,6 +278,7 @@ public final class CompressViewModel: ObservableObject {
         saveSuccessMessage = nil
         activeTask?.cancel()
         activeTask = nil
+        pendingHistory = nil
         
         for item in selectedItems {
             if let url = item.url {
@@ -371,7 +373,7 @@ public final class CompressViewModel: ObservableObject {
                 }
             }
             
-            guard !Task.isCancelled else { return }
+            // Even a cancelled batch can have finished outputs available for export.
             do {
                 try await self.historyStorage.addItems(history)
             } catch {
@@ -391,6 +393,7 @@ public final class CompressViewModel: ObservableObject {
     public func cancelCompression() {
         guard isProcessing, !isSaving else { return }
         activeTask?.cancel()
+        pendingHistory = activeTask
         activeTask = nil
         isProcessing = false
         isCompleted = !compressionResults.isEmpty
@@ -400,6 +403,8 @@ public final class CompressViewModel: ObservableObject {
         guard !isSaving, !isProcessing, !compressionResults.isEmpty, !isSavedToLibrary else { return }
         isSaving = true
         defer { isSaving = false }
+        if let pendingHistory { await pendingHistory.value }
+        pendingHistory = nil
         var failures: [String] = []
         for result in compressionResults where !savedURLs.contains(result.compressedURL) {
             do {

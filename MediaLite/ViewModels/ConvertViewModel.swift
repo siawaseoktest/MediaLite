@@ -345,7 +345,7 @@ public final class ConvertViewModel: ObservableObject {
     public func startConversion() {
         guard let sourceURL = selectedVideoURL, !isConverting, !isSaving, !isCompleted, !isLoadingVideo, !isImporting else { return }
         var options = encoding
-        if !optionCompress { options.targetBytes = nil }
+        if !optionCompress || selectedMode == .improveCompatibility { options.targetBytes = nil }
         options.toneMapHDR = optionToneMapping || !canKeepHDR
         if let info = videoMetadata {
             do {
@@ -479,7 +479,7 @@ public final class ConvertViewModel: ObservableObject {
     }
 
     func nextVideo(discardUnsaved: Bool = false) async {
-        guard !isSaving, !isLoadingVideo, !isConverting,
+        guard !isSaving, !isLoadingVideo, !isConverting, !isImporting,
               discardUnsaved || conversionResult == nil || isSavedToLibrary,
               !pendingVideos.isEmpty else { return }
         let next = pendingVideos.removeFirst()

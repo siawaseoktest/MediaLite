@@ -430,14 +430,16 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         let sourceFPS = nominal.isFinite && nominal > 0 ? min(nominal, 1000) : 30
         let fps = settings.fpsLimit > 0 ? min(sourceFPS, Double(settings.fpsLimit)) : sourceFPS
         let compatibility = mode == .improveCompatibility
-        let audioRate = try settings.audioBudget(seconds: durationSeconds, hasAudio: hasAudio,
+        var rateSettings = settings
+        if compatibility { rateSettings.targetBytes = nil }
+        let audioRate = try rateSettings.audioBudget(seconds: durationSeconds, hasAudio: hasAudio,
                                                  preferred: compatibility ? 192_000 : strength.audioRate)
         let estimate = Double((try? await videoTrack.load(.estimatedDataRate)) ?? 0)
         let sourceRate = estimate.isFinite && estimate > 0 ? estimate : Double(originalByteSize) * 8 / durationSeconds
-        let budget = settings.videoBudget(seconds: durationSeconds, audio: audioRate)
+        let budget = rateSettings.videoBudget(seconds: durationSeconds, audio: audioRate)
         let desired = budget ?? strength.videoRate(size: outputSize, fps: fps, hevc: targetCodec == .hevc)
         let targetBitrate: Int
-        if compatibility && budget == nil {
+        if compatibility {
             // H.264 needs extra headroom when transcoding an efficient HEVC source.
             let rate = sourceRate * (sourceCodec == .hevc ? 1.6 : 1)
             targetBitrate = Int(min(1_000_000_000, max(16_000, rate)))
@@ -644,7 +646,8 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
     }
 }
 
-// All mutable state, including completion and cancellation, is confined to queue.
+// Reader, writer and completion are confined to queue. The cancellation flag
+// also needs to be visible while a long ready callback is still draining.
 private final class SampleTransfer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "MediaLite.samples")
     private let reader: AVAssetReader
@@ -653,7 +656,9 @@ private final class SampleTransfer: @unchecked Sendable {
     private let fpsLimit: Int
     private let progress: AsyncStream<VideoProcessingProgress>.Continuation?
     private var completion: CheckedContinuation<Void, Error>?
+    private let cancellationLock = NSLock()
     private var cancelled = false
+    private var isCancelled: Bool { cancellationLock.withLock { cancelled } }
     private var videoDone = false
     private var audioDone = false
     private var videoTime = 0.0
@@ -673,11 +678,12 @@ private final class SampleTransfer: @unchecked Sendable {
 
     func run(video: AVAssetWriterInput, videoOutput: AVAssetReaderOutput,
              audio: AVAssetWriterInput?, audioOutput: AVAssetReaderOutput?) async throws {
+        defer { withExtendedLifetime(self) {} }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 queue.async {
                     self.completion = continuation
-                    guard !self.cancelled else { return self.finish(.failure(CancellationError())) }
+                    guard !self.isCancelled else { return self.finish(.failure(CancellationError())) }
                     self.statusObservation = self.writer.observe(\.status, options: [.initial, .new]) { [weak self] writer, _ in
                         if writer.status == .failed || writer.status == .cancelled {
                             self?.queue.async { [weak self] in self?.fail() }
@@ -691,8 +697,8 @@ private final class SampleTransfer: @unchecked Sendable {
                 }
             }
         } onCancel: {
+            self.cancellationLock.withLock { self.cancelled = true }
             self.queue.async {
-                self.cancelled = true
                 self.finish(.failure(CancellationError()))
             }
         }
@@ -702,7 +708,8 @@ private final class SampleTransfer: @unchecked Sendable {
         input.requestMediaDataWhenReady(on: queue) { [weak self, weak input] in
             guard let self, let input else { return }
             while self.completion != nil && input.isReadyForMoreMediaData {
-                if isVideo ? self.videoDone : self.audioDone { return }
+                if self.isCancelled { return self.finish(.failure(CancellationError())) }
+                if (isVideo ? self.videoDone : self.audioDone) { return }
                 guard let sample = output.copyNextSampleBuffer() else {
                     guard self.reader.status != .failed else { return self.fail() }
                     input.markAsFinished()
