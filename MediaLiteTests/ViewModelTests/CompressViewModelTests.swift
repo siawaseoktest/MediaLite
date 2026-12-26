@@ -16,6 +16,7 @@ import Photos
 
 private final class MockPhotoCompressor: PhotoCompressorProtocol, @unchecked Sendable {
     var shouldFail: Bool = false
+    var failingSource: URL?
     var compressedSizeMultiplier: Double = 0.5
     private(set) var compressedCallCount: Int = 0
 
@@ -25,7 +26,7 @@ private final class MockPhotoCompressor: PhotoCompressorProtocol, @unchecked Sen
         destinationURL: URL
     ) async throws -> PhotoCompressionResult {
         compressedCallCount += 1
-        if shouldFail {
+        if shouldFail || sourceURL == failingSource {
             throw PhotoCompressionError.compressionFailed("Mock failure triggered")
         }
 
@@ -295,6 +296,57 @@ final class CompressViewModelTests: XCTestCase {
 
         viewModel.cancelCompression()
         XCTAssertTrue(viewModel.compressionResults.isEmpty)
+    }
+
+    @MainActor
+    func testRetryKeepsUnsavedOutputsUntilExplicitCancellation() async throws {
+        let model = CompressViewModel(
+            compressor: mockCompressor,
+            historyStorage: historyStore,
+            photoLibrary: mockLibrary,
+            tempFileManager: TempFileManager(baseDirectory: tempDirectoryURL),
+            appSettings: AppSettings(autoSaveToLibrary: false)
+        )
+        let first = createTestFile(named: "first.jpg")
+        let second = createTestFile(named: "second.jpg")
+        await model.addMediaItem(at: first, originalFormat: .jpeg)
+        await model.addMediaItem(at: second, originalFormat: .jpeg)
+
+        mockCompressor.failingSource = second
+        model.startCompression()
+        for _ in 0..<200 where model.isProcessing {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertFalse(model.isProcessing)
+        XCTAssertEqual(model.compressionResults.count, 1)
+        let originalOutput = try XCTUnwrap(model.compressionResults.first?.compressedURL)
+
+        model.syncWithDefaultSettingsIfIdle()
+        mockCompressor.failingSource = nil
+        model.startCompression()
+        for _ in 0..<200 where model.isProcessing {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertFalse(model.isProcessing)
+        XCTAssertEqual(mockCompressor.compressedCallCount, 3)
+        let outputs = model.compressionResults.map(\.compressedURL)
+        XCTAssertEqual(outputs.count, 2)
+        XCTAssertTrue(outputs.contains(originalOutput))
+        for url in outputs {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        }
+
+        model.cancelCompression()
+        XCTAssertTrue(model.compressionResults.isEmpty)
+        XCTAssertTrue(model.resultItems.isEmpty)
+        XCTAssertFalse(model.isCompleted)
+        XCTAssertEqual(model.selectedItems.count, 2)
+        for url in outputs {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+        for url in [first, second] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        }
     }
 
     @MainActor

@@ -123,7 +123,6 @@ public final class CompressViewModel: ObservableObject {
     private(set) var resultItems: [URL: MediaItem] = [:]
     @Published private(set) var savedURLs: Set<URL> = []
     @Published private(set) var failedItems: [MediaItem] = []
-    private var pendingHistory: Task<Void, Never>?
     private var activeTask: Task<Void, Never>? = nil
     private var processedPickerItems: Set<PhotosPickerItem> = []
     private var pickerItemMap: [UUID: PhotosPickerItem] = [:]
@@ -271,35 +270,18 @@ public final class CompressViewModel: ObservableObject {
         metadataCustomized = false
         encoding.keepMetadata = (settingsOverride ?? .load()).preserveMetadata
         encoding.keepLocation = false
-        historyIDs.removeAll()
-        resultItems.removeAll()
-        savedURLs.removeAll()
-        failedItems.removeAll()
-        saveSuccessMessage = nil
-        activeTask?.cancel()
-        activeTask = nil
-        pendingHistory = nil
-        
+        cancelCompression()
+
         for item in selectedItems {
             if let url = item.url {
                 try? tempFileManager.cleanupTempFile(at: url)
             }
         }
-        for res in compressionResults {
-            try? tempFileManager.cleanupTempFile(at: res.compressedURL)
-        }
-        
+
         selectedPickerItems.removeAll()
         processedPickerItems.removeAll()
         pickerItemMap.removeAll()
         selectedItems.removeAll()
-        compressionResults.removeAll()
-        isProcessing = false
-        overallProgress = 0.0
-        currentProcessingIndex = 0
-        currentProcessingFileName = ""
-        isCompleted = false
-        isSavedToLibrary = false
         errorMessage = nil
         showErrorAlert = false
     }
@@ -373,7 +355,7 @@ public final class CompressViewModel: ObservableObject {
                 }
             }
             
-            // Even a cancelled batch can have finished outputs available for export.
+            guard !Task.isCancelled else { return }
             do {
                 try await self.historyStorage.addItems(history)
             } catch {
@@ -390,21 +372,34 @@ public final class CompressViewModel: ObservableObject {
         }
     }
 
+    /// Explicitly discard all batch outputs while keeping the inputs selected.
     public func cancelCompression() {
-        guard isProcessing, !isSaving else { return }
+        guard !isSaving else { return }
+        historyIDs.removeAll()
+        resultItems.removeAll()
+        savedURLs.removeAll()
+        failedItems.removeAll()
+        saveSuccessMessage = nil
         activeTask?.cancel()
-        pendingHistory = activeTask
         activeTask = nil
+
+        for res in compressionResults {
+            try? tempFileManager.cleanupTempFile(at: res.compressedURL)
+        }
+        compressionResults.removeAll()
         isProcessing = false
-        isCompleted = !compressionResults.isEmpty
+        batchCount = 0
+        overallProgress = 0.0
+        currentProcessingIndex = 0
+        currentProcessingFileName = ""
+        isCompleted = false
+        isSavedToLibrary = false
     }
 
     public func saveAllToLibrary() async {
         guard !isSaving, !isProcessing, !compressionResults.isEmpty, !isSavedToLibrary else { return }
         isSaving = true
         defer { isSaving = false }
-        if let pendingHistory { await pendingHistory.value }
-        pendingHistory = nil
         var failures: [String] = []
         for result in compressionResults where !savedURLs.contains(result.compressedURL) {
             do {
