@@ -158,3 +158,15 @@
 "Target size per file" = "Target size per file";
 
 "Target size missed" = "Target size missed";
+
+"Video codec" = "Video codec";
+
+"Frame rate limit" = "Frame rate limit";
+
+"Original frame rate" = "Original frame rate";
+
+"HDR will be converted to SDR" = "HDR will be converted to SDR";
+
+"HEVC (smaller)" = "HEVC (smaller)";
+
+"H.264 (compatible)" = "H.264 (compatible)";

@@ -230,125 +230,24 @@ public struct ConvertView: View {
     // MARK: - Mode Selector Section
     
     private var modeSelectorSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Text("Video Mode")
-                    .font(DesignSystem.Fonts.headline)
-                    .foregroundStyle(DesignSystem.Colors.primaryText)
-                    .lineLimit(1)
-                    .layoutPriority(0)
-                
-                Spacer(minLength: 4)
-                
-                Picker("Video Mode", selection: Binding(
-                    get: { viewModel.selectedMode },
-                    set: { mode in
-                        viewModel.applyModeSelection(mode)
-                        if !viewModel.isHDRVideo {
-                            viewModel.optionToneMapping = false
-                        }
-                    }
-                )) {
-                    ForEach(VideoProcessingMode.allCases, id: \.self) { mode in
-                        Text(LocalizedStringKey(mode.title))
-                            .lineLimit(1)
-                            .tag(mode)
-                    }
-                }
-                .pickerStyle(.menu)
-                .tint(DesignSystem.Colors.accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .layoutPriority(1)
-                .accessibilityIdentifier("picker_video_mode")
+        VStack {
+            Picker("Video codec", selection: $viewModel.encoding.codec) {
+                Text(LocalizedStringKey(viewModel.selectedMode.title)).tag(EncodingSettings.Codec.automatic)
+                Text("HEVC (smaller)").tag(EncodingSettings.Codec.hevc)
+                Text("H.264 (compatible)").tag(EncodingSettings.Codec.h264)
             }
-            
-            Text(LocalizedStringKey(viewModel.selectedMode.localizedDescription))
-                .font(DesignSystem.Fonts.caption)
-                .foregroundStyle(DesignSystem.Colors.secondaryText)
-                .padding(.horizontal, 2)
-            
-            Divider().opacity(0.3)
-            
-            // 3-Option Toggle Chips
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Processing Options")
-                    .font(DesignSystem.Fonts.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(DesignSystem.Colors.secondaryText)
-                
-                HStack(spacing: 8) {
-                    optionToggleChip(
-                        title: "Compress",
-                        icon: "arrow.down.right.and.arrow.up.left",
-                        isSelected: viewModel.optionCompress
-                    ) {
-                        viewModel.toggleOptionCompress()
-                    }
-                    
-                    optionToggleChip(
-                        title: "Universal MP4",
-                        icon: "play.rectangle.on.rectangle",
-                        isSelected: viewModel.optionUniversalMP4
-                    ) {
-                        viewModel.toggleOptionUniversalMP4()
-                    }
-                    
-                    let isHDR = viewModel.isHDRVideo
-                    optionToggleChip(
-                        title: "HDR → SDR",
-                        icon: "sun.max.fill",
-                        isSelected: isHDR && viewModel.optionToneMapping,
-                        isDisabled: !isHDR
-                    ) {
-                        viewModel.toggleOptionToneMapping()
-                    }
-                }
+            .accessibilityIdentifier("picker_video_mode")
+            Picker("Frame rate limit", selection: $viewModel.encoding.fpsLimit) {
+                Text("Original frame rate").tag(0)
+                Text("30 FPS").tag(30)
+                Text("24 FPS").tag(24)
+            }
+            if viewModel.isHDRVideo {
+                Text("HDR will be converted to SDR").font(.caption)
             }
         }
-        .padding(DesignSystem.Metrics.cardPadding)
-        .liquidGlassCard()
     }
-    
-    private func optionToggleChip(
-        title: String,
-        icon: String,
-        isSelected: Bool,
-        isDisabled: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : icon)
-                    .font(.system(size: 11, weight: .bold))
-                Text(LocalizedStringKey(title))
-                    .font(DesignSystem.Fonts.caption)
-                    .fontWeight(isSelected ? .semibold : .regular)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .foregroundStyle(isSelected ? DesignSystem.Colors.accent : DesignSystem.Colors.secondaryText)
-            .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? DesignSystem.Colors.accent.opacity(0.14) : Color.white.opacity(0.05))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        isSelected ? DesignSystem.Colors.accent.opacity(0.6) : Color.white.opacity(0.12),
-                        lineWidth: 1
-                    )
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
-        .opacity(isDisabled ? 0.4 : 1.0)
-        .accessibilityIdentifier("toggle_option_\(title.lowercased().replacingOccurrences(of: " ", with: "_"))")
-    }
-    
+
     // MARK: - Strength Selector Section
     
     private var strengthSelectorSection: some View {
@@ -370,15 +269,11 @@ public struct ConvertView: View {
                 .accessibilityIdentifier("picker_video_strength")
             }
             
-            Text(LocalizedStringKey(viewModel.selectedStrength.localizedDescription))
-                .font(DesignSystem.Fonts.caption)
-                .foregroundStyle(DesignSystem.Colors.secondaryText)
-                .padding(.horizontal, 2)
+            Text("AAC \(viewModel.selectedStrength.audioRate / 1000) kbps")
+                .font(.caption)
         }
         .padding(DesignSystem.Metrics.cardPadding)
         .liquidGlassCard()
-        .disabled(!viewModel.optionCompress)
-        .opacity(viewModel.optionCompress ? 1.0 : 0.4)
     }
     
     // MARK: - Converting View

@@ -174,7 +174,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         // 2. Check duration on video assets: zero duration videos fail with .zeroDuration
         let durationTime = try await asset.load(.duration)
         let durationSeconds = CMTimeGetSeconds(durationTime)
-        guard durationSeconds > 0, !durationSeconds.isNaN else {
+        guard durationSeconds > 0, durationSeconds.isFinite else {
             throw VideoProcessingError.zeroDuration(sourceURL)
         }
 
@@ -271,8 +271,8 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         composition.renderSize = renderSize ?? naturalSize
 
         let nominalFrameRate = (try? await track.load(.nominalFrameRate)) ?? 30.0
-        let fps = nominalFrameRate > 0 ? Int32(round(nominalFrameRate)) : 30
-        composition.frameDuration = CMTime(value: 1, timescale: max(1, fps))
+        let rate = nominalFrameRate.isFinite && nominalFrameRate > 0 ? Double(nominalFrameRate) : 30
+        composition.frameDuration = CMTime(seconds: 1 / rate, preferredTimescale: 600_000)
 
         let durationTime = (try? await asset.load(.duration)) ?? CMTime(value: 1, timescale: 1)
         let instruction = AVMutableVideoCompositionInstruction()
@@ -336,7 +336,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             throw VideoProcessingError.corruptVideo(error.localizedDescription)
         }
         let durationSeconds = CMTimeGetSeconds(durationTime)
-        guard durationSeconds > 0, !durationSeconds.isNaN else {
+        guard durationSeconds > 0, durationSeconds.isFinite else {
             throw VideoProcessingError.zeroDuration(sourceURL)
         }
 
@@ -394,16 +394,11 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             }
         }
 
-        // Target codec selection:
-        // - Mode 1 (.reduceSize): preserves source codec
-        // - Mode 2 (.improveCompatibility): transcode universally to H.264
-        // - Mode 3 (.compressAndConvert): transcode to H.264 with dimension & bitrate scaling
         let targetCodec: AVVideoCodecType
-        switch mode {
-        case .reduceSize:
-            targetCodec = sourceCodec
-        case .improveCompatibility, .compressAndConvert:
-            targetCodec = .h264
+        switch settings.codec {
+        case .automatic: targetCodec = mode == .reduceSize ? sourceCodec : .h264
+        case .h264: targetCodec = .h264
+        case .hevc: targetCodec = .hevc
         }
 
         guard naturalSize.width >= 2, naturalSize.height >= 2 else {
@@ -413,28 +408,15 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         let targetWidth = Int(outputSize.width)
         let targetHeight = Int(outputSize.height)
 
-        let bitrateFactor: Double = {
-            switch strength {
-            case .low: return 0.85
-            case .medium: return 0.65
-            case .high: return 0.45
-            }
-        }()
-        let baseBitrate = Int(Double(targetWidth * targetHeight) * 0.65)
-        var targetBitrate = max(200_000, Int(Double(baseBitrate) * bitrateFactor))
-
-        // Cap target bitrate based on source bitrate if duration > 0 to guarantee compression savings
-        if durationSeconds > 0 {
-            let sourceBitrate = Double(originalByteSize * 8) / durationSeconds
-            if sourceBitrate > 100_000 {
-                let maxAllowedBitrate = max(200_000, Int(sourceBitrate * bitrateFactor * 0.75))
-                targetBitrate = min(targetBitrate, maxAllowedBitrate)
-            }
-        }
-
-        if let budget = settings.videoBudget(seconds: durationSeconds, audio: hasAudio ? 128_000 : 0) {
-            targetBitrate = min(budget, targetBitrate)
-        }
+        let nominal = Double((try? await videoTrack.load(.nominalFrameRate)) ?? 0)
+        let sourceFPS = nominal.isFinite && nominal > 0 ? min(nominal, 1000) : 30
+        let fps = settings.fpsLimit > 0 ? min(sourceFPS, Double(settings.fpsLimit)) : sourceFPS
+        let audioRate = hasAudio ? strength.audioRate : 0
+        let estimate = Double((try? await videoTrack.load(.estimatedDataRate)) ?? 0)
+        let sourceRate = estimate.isFinite && estimate > 0 ? estimate : Double(originalByteSize) * 8 / durationSeconds
+        let budget = settings.videoBudget(seconds: durationSeconds, audio: audioRate)
+        let desired = budget ?? strength.videoRate(size: outputSize, fps: fps, hevc: targetCodec == .hevc)
+        let targetBitrate = max(1, Int(min(sourceRate, Double(desired))))
 
         // 7. Configure AVAssetWriter
         guard let writer = try? AVAssetWriter(outputURL: destinationURL, fileType: outputFileType) else {
@@ -444,11 +426,8 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         // Video compression settings: Rec. 709 SDR tone mapping
         var compressionProps: [String: Any] = [
             AVVideoAverageBitRateKey: targetBitrate,
-            AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-            AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-            AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-            AVVideoMaxKeyFrameIntervalKey: 30,
-            AVVideoExpectedSourceFrameRateKey: 30
+            AVVideoMaxKeyFrameIntervalKey: max(1, Int((fps * 2).rounded())),
+            AVVideoExpectedSourceFrameRateKey: fps
         ]
 
         if targetCodec == .h264 {
@@ -459,34 +438,43 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             AVVideoCodecKey: targetCodec,
             AVVideoWidthKey: targetWidth,
             AVVideoHeightKey: targetHeight,
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2
+            ],
             AVVideoCompressionPropertiesKey: compressionProps
         ]
 
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         videoInput.expectsMediaDataInRealTime = false
         // Preserve orientation / rotation transform
-        videoInput.transform = preferredTransform
+        var transform = preferredTransform
+        transform.tx *= outputSize.width / naturalSize.width
+        transform.ty *= outputSize.height / naturalSize.height
+        videoInput.transform = transform
 
         guard writer.canAdd(videoInput) else {
             throw VideoProcessingError.destinationCreationFailed(destinationURL)
         }
         writer.add(videoInput)
 
-        // Audio compression settings: AAC-LC 128kbps stereo 44.1kHz (only if source has audio)
+        // Encode just the first audio track. Silent sources stay silent.
         var audioInput: AVAssetWriterInput?
         if hasAudio {
             let audioSettings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
                 AVNumberOfChannelsKey: 2,
                 AVSampleRateKey: 44100.0,
-                AVEncoderBitRateKey: 128000
+                AVEncoderBitRateKey: audioRate
             ]
             let aInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
             aInput.expectsMediaDataInRealTime = false
-            if writer.canAdd(aInput) {
-                writer.add(aInput)
-                audioInput = aInput
+            guard writer.canAdd(aInput) else {
+                throw VideoProcessingError.transcodeFailed("Cannot configure audio")
             }
+            writer.add(aInput)
+            audioInput = aInput
         }
 
         try Task.checkCancellation()
@@ -540,10 +528,11 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
                     AVLinearPCMIsNonInterleaved: false
                 ]
             )
-            if reader.canAdd(aOutput) {
-                reader.add(aOutput)
-                readerAudioOutput = aOutput
+            guard reader.canAdd(aOutput) else {
+                throw VideoProcessingError.transcodeFailed("Cannot configure audio")
             }
+            reader.add(aOutput)
+            readerAudioOutput = aOutput
         }
 
         guard reader.startReading() else {
@@ -553,6 +542,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         // 9. Transfer video & audio samples in an interleaved fashion to prevent muxer backpressure deadlocks
         continuation?.yield(VideoProcessingProgress(fractionCompleted: 0.35, description: "Encoding media streams"))
 
+        var lastFrameSlot: Double?
         var videoFinished = false
         var audioFinished = (audioInput == nil || readerAudioOutput == nil)
         var lastReportedFraction = 0.35
@@ -570,7 +560,15 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             // Process video frame if writer input is ready
             if !videoFinished && videoInput.isReadyForMoreMediaData {
                 if let sampleBuffer = readerVideoOutput.copyNextSampleBuffer() {
-                    videoInput.append(sampleBuffer)
+                    // Keep one sample per output interval, retaining source timestamps for audio sync.
+                    let seconds = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                    let slot = floor(seconds * Double(settings.fpsLimit) + 0.000001)
+                    if settings.fpsLimit == 0 || slot != lastFrameSlot {
+                        guard videoInput.append(sampleBuffer) else {
+                            throw VideoProcessingError.transcodeFailed(writer.error?.localizedDescription ?? "Video append failed")
+                        }
+                        lastFrameSlot = slot
+                    }
                     madeProgress = true
 
                     let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
@@ -592,7 +590,9 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             // Process audio frame if writer input is ready
             if !audioFinished, let aInput = audioInput, let rOutput = readerAudioOutput, aInput.isReadyForMoreMediaData {
                 if let audioBuffer = rOutput.copyNextSampleBuffer() {
-                    aInput.append(audioBuffer)
+                    guard aInput.append(audioBuffer) else {
+                        throw VideoProcessingError.transcodeFailed(writer.error?.localizedDescription ?? "Audio append failed")
+                    }
                     madeProgress = true
 
                     let pts = CMSampleBufferGetPresentationTimeStamp(audioBuffer)

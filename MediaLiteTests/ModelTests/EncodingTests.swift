@@ -1,4 +1,5 @@
 import XCTest
+import AVFoundation
 import UniformTypeIdentifiers
 @testable import MediaLite
 
@@ -52,5 +53,35 @@ extension EncodingTests {
         )
         XCTAssertGreaterThan(result.compressedSize, 0)
         XCTAssertLessThanOrEqual(result.compressedSize, 20_000)
+    }
+}
+
+extension EncodingTests {
+    func testVideoRates() {
+        let size = CGSize(width: 1920, height: 1080)
+        XCTAssertEqual(CompressionStrength.medium.videoRate(size: size, fps: 30, hevc: false), 7_464_960)
+        XCTAssertEqual(CompressionStrength.medium.videoRate(size: size, fps: 30, hevc: true), 4_478_976)
+    }
+
+    func testVideoLimits() async throws {
+        let source = try await SyntheticAssetGenerator.createVideo(
+            durationSeconds: 1, fps: 30, resolution: CGSize(width: 960, height: 540), hasAudio: false, isHDR: false
+        )
+        let output = TempFileManager.shared.createTempFileURL(extension: "mp4")
+        defer { try? TempFileManager.shared.cleanupTempFiles(at: [source, output]) }
+        var settings = EncodingSettings()
+        settings.codec = .h264
+        settings.fpsLimit = 24
+        settings.resolution = .compact
+        let process = VideoProcessorService(settings: settings).processVideo(
+            at: source, mode: .reduceSize, strength: .medium, destinationURL: output
+        )
+        _ = try await process.task.value
+        let tracks = try await AVURLAsset(url: output).loadTracks(withMediaType: .video)
+        let track = try XCTUnwrap(tracks.first)
+        let size = try await track.load(.naturalSize)
+        let rate = try await track.load(.nominalFrameRate)
+        XCTAssertEqual(size, CGSize(width: 640, height: 360))
+        XCTAssertEqual(rate, 24, accuracy: 1)
     }
 }

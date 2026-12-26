@@ -158,3 +158,15 @@
 "Target size per file" = "目標サイズ（ファイルごと）";
 
 "Target size missed" = "目標サイズを超えました";
+
+"Video codec" = "動画コーデック";
+
+"Frame rate limit" = "フレームレート上限";
+
+"Original frame rate" = "元のまま";
+
+"HDR will be converted to SDR" = "HDRはSDRに変換されます";
+
+"HEVC (smaller)" = "HEVC（小さい）";
+
+"H.264 (compatible)" = "H.264（互換）";

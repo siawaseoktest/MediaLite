@@ -94,6 +94,9 @@ public enum ResolutionLimit: Int, CaseIterable, Sendable {
 }
 
 public struct EncodingSettings: Sendable {
+    public enum Codec: Sendable, Hashable { case automatic, h264, hevc }
+    public var codec: Codec = .automatic
+    public var fpsLimit = 0
     public var targetBytes: Int64?
 
     func videoBudget(seconds: Double, audio: Int) -> Int? {
@@ -118,5 +121,26 @@ enum QualitySearch {
                 high = quality
             }
         }
+    }
+}
+
+extension CompressionStrength {
+    var audioRate: Int {
+        switch self {
+        case .low: return 192_000
+        case .medium: return 128_000
+        case .high: return 64_000
+        }
+    }
+
+    func videoRate(size: CGSize, fps: Double, hevc: Bool) -> Int {
+        let bits: Double
+        switch self {
+        case .low: bits = 0.15
+        case .medium: bits = 0.12
+        case .high: bits = 0.10
+        }
+        let pixels = Double(size.width * size.height)
+        return Int(min(1_000_000_000, pixels * fps * bits * (hevc ? 0.6 : 1)))
     }
 }

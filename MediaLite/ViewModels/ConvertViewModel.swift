@@ -303,14 +303,8 @@ public final class ConvertViewModel: ObservableObject {
         conversionResult = nil
         avPlayer = nil
         
-        let destinationExt: String
-        switch selectedMode {
-        case .reduceSize:
-            destinationExt = sourceURL.pathExtension.isEmpty ? "mp4" : sourceURL.pathExtension
-        case .improveCompatibility, .compressAndConvert:
-            destinationExt = "mp4"
-        }
-        
+        let preserveMOV = encoding.codec == .automatic && selectedMode == .reduceSize && sourceURL.pathExtension.lowercased() == "mov"
+        let destinationExt = preserveMOV ? "mov" : "mp4"
         let destinationURL = tempFileManager.createTempFileURL(extension: destinationExt)
         
         let (stream, task) = videoProcessor.configured(with: encoding).processVideo(
