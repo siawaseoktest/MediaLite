@@ -14,6 +14,8 @@ import AVKit
 
 @MainActor
 public struct ConvertView: View {
+    @State private var advance = false
+    @State private var confirmDiscard = false
     @State private var importing = false
     @StateObject public var viewModel: ConvertViewModel
     
@@ -27,7 +29,8 @@ public struct ConvertView: View {
                 VStack(spacing: 20) {
                     if viewModel.isCompleted {
                         // Results State with AVPlayer
-                        resultsView
+                        resultsView.disabled(viewModel.isSaving)
+                        if viewModel.isSaving { ProgressView("Saving…") }
                     } else if viewModel.isConverting {
                         // Conversion In Progress State
                         convertingView
@@ -46,6 +49,12 @@ public struct ConvertView: View {
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
                 Task { await viewModel.importFiles(result) }
+            }
+            .confirmationDialog("Discard unsaved results?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard", role: .destructive) {
+                    if advance { Task { await viewModel.nextVideo(discardUnsaved: true) } }
+                    else { viewModel.resetSelection() }
+                }
             }
             .navigationTitle("Videos")
             .alert("Error", isPresented: $viewModel.showErrorAlert) {
@@ -160,7 +169,12 @@ public struct ConvertView: View {
     @ViewBuilder private var queueControls: some View {
         if !viewModel.pendingVideos.isEmpty {
             Button {
-                Task { await viewModel.nextVideo() }
+                if viewModel.conversionResult != nil && !viewModel.isSavedToLibrary {
+                    advance = true
+                    confirmDiscard = true
+                } else {
+                    Task { await viewModel.nextVideo() }
+                }
             } label: {
                 Text("Next video") + Text(" (\(viewModel.pendingVideos.count))")
             }
@@ -393,7 +407,11 @@ public struct ConvertView: View {
                 
                 queueControls
                 Button("Convert Another Video") {
-                    viewModel.resetSelection()
+                    if viewModel.isSavedToLibrary { viewModel.resetSelection() }
+                    else {
+                        advance = false
+                        confirmDiscard = true
+                    }
                 }
                 .font(DesignSystem.Fonts.headline)
                 .foregroundStyle(DesignSystem.Colors.accent)

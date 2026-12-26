@@ -185,3 +185,8 @@
 
 "PNG (lossless)" = "PNG（可逆）";
 "Estimated savings" = "推定削減容量";
+"Saved %d of %d, failed %d" = "保存成功 %1$d / %2$d件、失敗 %3$d件";
+"Discard unsaved results?" = "未保存の結果を破棄しますか？";
+"Discard" = "破棄";
+"Retry failed photos" = "失敗した写真を再圧縮";
+"Saving…" = "保存中…";

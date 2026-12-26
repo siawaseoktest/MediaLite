@@ -18,7 +18,8 @@ public final class CompressViewModel: ObservableObject {
     private let historyStorage: HistoryStorageProtocol
     private let photoLibrary: PhotoLibraryProtocol
     private let tempFileManager: TempFileManager
-    private let appSettings: AppSettings
+    private let settingsOverride: AppSettings?
+    @Published private(set) var isSaving = false
     
     // MARK: - Configuration & Selection
     @Published private(set) var isImporting = false
@@ -75,6 +76,10 @@ public final class CompressViewModel: ObservableObject {
     @Published public var showErrorAlert: Bool = false
     @Published public var saveSuccessMessage: String? = nil
     
+    private var historyIDs: [URL: UUID] = [:]
+    private(set) var resultItems: [URL: MediaItem] = [:]
+    @Published private(set) var savedURLs: Set<URL> = []
+    @Published private(set) var failedItems: [MediaItem] = []
     private var activeTask: Task<Void, Never>? = nil
     private var processedPickerItems: Set<PhotosPickerItem> = []
     private var pickerItemMap: [UUID: PhotosPickerItem] = [:]
@@ -86,13 +91,14 @@ public final class CompressViewModel: ObservableObject {
         historyStorage: HistoryStorageProtocol = HistoryStorageService.shared,
         photoLibrary: PhotoLibraryProtocol = PhotoLibraryService(),
         tempFileManager: TempFileManager = .shared,
-        appSettings: AppSettings = .load()
+        appSettings: AppSettings? = nil
     ) {
         self.compressor = compressor
         self.historyStorage = historyStorage
         self.photoLibrary = photoLibrary
         self.tempFileManager = tempFileManager
-        self.appSettings = appSettings
+        self.settingsOverride = appSettings
+        let appSettings = appSettings ?? .load()
         self.selectedQuality = appSettings.defaultCompressionStrength
         self.encoding.keepMetadata = false
     }
@@ -215,6 +221,12 @@ public final class CompressViewModel: ObservableObject {
     }
     
     public func clearSelection() {
+        guard !isSaving else { return }
+        historyIDs.removeAll()
+        resultItems.removeAll()
+        savedURLs.removeAll()
+        failedItems.removeAll()
+        saveSuccessMessage = nil
         activeTask?.cancel()
         activeTask = nil
         
@@ -245,22 +257,23 @@ public final class CompressViewModel: ObservableObject {
     // MARK: - Batch Compression
     
     public func startCompression() {
-        guard !selectedItems.isEmpty && !isProcessing else { return }
-        
+        guard !isProcessing, !isSaving, !isImporting, !selectedItems.isEmpty else { return }
+        let batch = isCompleted ? failedItems : selectedItems
+        guard !batch.isEmpty else { return }
+        let autoSave = (settingsOverride ?? .load()).autoSaveToLibrary
+        failedItems = batch
         isProcessing = true
         isCompleted = false
-        for res in compressionResults {
-            try? tempFileManager.cleanupTempFile(at: res.compressedURL)
-        }
-        compressionResults.removeAll()
+        isSavedToLibrary = false
         overallProgress = 0.0
         currentProcessingIndex = 0
         
         activeTask = Task { [weak self] in
             guard let self = self else { return }
-            let total = self.selectedItems.count
+            let total = batch.count
+            var history: [CompressionHistoryItem] = []
             
-            for (idx, item) in self.selectedItems.enumerated() {
+            for (idx, item) in batch.enumerated() {
                 if Task.isCancelled { break }
                 
                 self.currentProcessingIndex = idx
@@ -283,6 +296,8 @@ public final class CompressViewModel: ObservableObject {
                         break
                     }
                     
+                    self.resultItems[result.compressedURL] = item
+                    self.failedItems.removeAll { $0.id == item.id }
                     self.compressionResults.append(result)
                     
                     // Log to history
@@ -296,12 +311,8 @@ public final class CompressViewModel: ObservableObject {
                         compressionStrength: self.selectedQuality,
                         isSavedToLibrary: false
                     )
-                    try? await self.historyStorage.addItem(historyItem)
-                    
-                    // Auto-save if enabled
-                    if self.appSettings.autoSaveToLibrary {
-                        _ = try? await self.photoLibrary.saveImage(at: result.compressedURL)
-                    }
+                    history.append(historyItem)
+                    self.historyIDs[result.compressedURL] = historyItem.id
                 } catch {
                     try? self.tempFileManager.cleanupTempFile(at: destURL)
                     if !Task.isCancelled && !(error is CancellationError) {
@@ -311,42 +322,57 @@ public final class CompressViewModel: ObservableObject {
                 }
             }
             
-            if !Task.isCancelled {
-                self.overallProgress = 1.0
-                self.isCompleted = !self.compressionResults.isEmpty
-                self.isSavedToLibrary = self.isCompleted && self.appSettings.autoSaveToLibrary
-                self.isProcessing = false
+            guard !Task.isCancelled else { return }
+            do {
+                try await self.historyStorage.addItems(history)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.errorMessage = error.localizedDescription
+                self.showErrorAlert = true
             }
+            guard !Task.isCancelled else { return }
+            self.overallProgress = 1
+            self.isCompleted = !self.compressionResults.isEmpty
+            self.isProcessing = false
+            self.isSavedToLibrary = self.isCompleted && self.savedURLs.count == self.compressionResults.count
+            if autoSave { await self.saveAllToLibrary() }
         }
     }
-    
+
     public func cancelCompression() {
+        guard isProcessing, !isSaving else { return }
         activeTask?.cancel()
         activeTask = nil
         isProcessing = false
-        for res in compressionResults {
-            try? tempFileManager.cleanupTempFile(at: res.compressedURL)
-        }
-        compressionResults.removeAll()
+        isCompleted = !compressionResults.isEmpty
     }
-    
+
     public func saveAllToLibrary() async {
-        guard !compressionResults.isEmpty else { return }
-        
-        var savedCount = 0
-        for result in compressionResults {
+        guard !isSaving, !isProcessing, !compressionResults.isEmpty, !isSavedToLibrary else { return }
+        isSaving = true
+        defer { isSaving = false }
+        var failures: [String] = []
+        for result in compressionResults where !savedURLs.contains(result.compressedURL) {
             do {
                 _ = try await photoLibrary.saveImage(at: result.compressedURL)
-                savedCount += 1
+                savedURLs.insert(result.compressedURL)
             } catch {
-                self.errorMessage = "Error saving to library: \(error.localizedDescription)"
-                self.showErrorAlert = true
+                let name = resultItems[result.compressedURL]?.suggestedFileName ?? result.originalURL.lastPathComponent
+                failures.append(name + " — " + error.localizedDescription)
             }
         }
-        
-        if savedCount > 0 {
-            self.isSavedToLibrary = true
-            self.saveSuccessMessage = "Saved \(savedCount) photo\(savedCount == 1 ? "" : "s") to Photo Library"
+        isSavedToLibrary = savedURLs.count == compressionResults.count
+        let summary = String(format: String(localized: "Saved %d of %d, failed %d"),
+                             savedURLs.count, compressionResults.count, failures.count)
+        saveSuccessMessage = isSavedToLibrary ? summary : nil
+        do {
+            try await historyStorage.markSaved(ids: Set(savedURLs.compactMap { historyIDs[$0] }))
+        } catch {
+            failures.append(error.localizedDescription)
+        }
+        if !failures.isEmpty {
+            errorMessage = ([summary] + failures).joined(separator: "\n")
+            showErrorAlert = true
         }
     }
 }

@@ -45,7 +45,8 @@ public final class ConvertViewModel: ObservableObject {
     private let historyStorage: HistoryStorageProtocol
     private let photoLibrary: PhotoLibraryProtocol
     private let tempFileManager: TempFileManager
-    private let appSettings: AppSettings
+    private let settingsOverride: AppSettings?
+    @Published private(set) var isSaving = false
     
     // MARK: - Selection & Inspection
     @Published private(set) var pendingVideos: [MediaItem] = []
@@ -123,6 +124,7 @@ public final class ConvertViewModel: ObservableObject {
     @Published public var showErrorAlert: Bool = false
     @Published public var saveSuccessMessage: String? = nil
     
+    private var historyID: UUID?
     private var activeProcessingTask: Task<VideoProcessingResult, Error>? = nil
     private var progressDrainTask: Task<Void, Never>? = nil
     private var completionTask: Task<Void, Never>? = nil
@@ -133,13 +135,14 @@ public final class ConvertViewModel: ObservableObject {
         historyStorage: HistoryStorageProtocol = HistoryStorageService.shared,
         photoLibrary: PhotoLibraryProtocol = PhotoLibraryService(),
         tempFileManager: TempFileManager = .shared,
-        appSettings: AppSettings = .load()
+        appSettings: AppSettings? = nil
     ) {
         self.videoProcessor = videoProcessor
         self.historyStorage = historyStorage
         self.photoLibrary = photoLibrary
         self.tempFileManager = tempFileManager
-        self.appSettings = appSettings
+        self.settingsOverride = appSettings
+        let appSettings = appSettings ?? .load()
         self.selectedMode = appSettings.defaultVideoMode
         self.selectedStrength = appSettings.defaultCompressionStrength
         
@@ -294,7 +297,9 @@ public final class ConvertViewModel: ObservableObject {
     // MARK: - Conversion
     
     public func startConversion() {
-        guard let sourceURL = selectedVideoURL, !isConverting else { return }
+        guard let sourceURL = selectedVideoURL, !isConverting, !isSaving, !isCompleted, !isLoadingVideo, !isImporting else { return }
+        let autoSave = (settingsOverride ?? .load()).autoSaveToLibrary
+        isSavedToLibrary = false
         
         isConverting = true
         isCompleted = false
@@ -330,13 +335,10 @@ public final class ConvertViewModel: ObservableObject {
             guard let self = self else { return }
             do {
                 let result = try await task.value
-                self.conversionResult = result
-                self.conversionProgress = 1.0
-                self.progressDescription = "Complete"
-                self.avPlayer = AVPlayer(url: result.processedURL)
-                self.isConverting = false
-                self.isCompleted = true
-                
+                guard !Task.isCancelled else {
+                    try? self.tempFileManager.cleanupTempFile(at: destinationURL)
+                    return
+                }
                 // History log
                 let historyItem = CompressionHistoryItem(
                     fileName: self.sourceFileName,
@@ -349,13 +351,27 @@ public final class ConvertViewModel: ObservableObject {
                     durationSeconds: result.duration,
                     isSavedToLibrary: false
                 )
-                try? await self.historyStorage.addItem(historyItem)
-                
-                // Auto-save if enabled
-                if self.appSettings.autoSaveToLibrary {
-                    _ = try? await self.photoLibrary.saveVideo(at: result.processedURL)
-                    self.isSavedToLibrary = true
+                do {
+                    try await self.historyStorage.addItem(historyItem)
+                } catch {
+                    if !Task.isCancelled {
+                        self.errorMessage = error.localizedDescription
+                        self.showErrorAlert = true
+                    }
                 }
+                guard !Task.isCancelled else {
+                    try? self.tempFileManager.cleanupTempFile(at: destinationURL)
+                    return
+                }
+                self.historyID = historyItem.id
+                self.progressDrainTask?.cancel()
+                self.conversionResult = result
+                self.conversionProgress = 1
+                self.progressDescription = "Complete"
+                self.avPlayer = AVPlayer(url: result.processedURL)
+                self.isConverting = false
+                self.isCompleted = true
+                if autoSave { await self.saveToPhotoLibrary() }
             } catch {
                 if !Task.isCancelled && !(error is CancellationError) && (error as? VideoProcessingError) != .cancelled && (error as? VideoProcessingError) != .exportCancelled {
                     self.errorMessage = "Video conversion failed: \(error.localizedDescription)"
@@ -381,7 +397,9 @@ public final class ConvertViewModel: ObservableObject {
     }
     
     public func saveToPhotoLibrary() async {
-        guard let result = conversionResult else { return }
+        guard let result = conversionResult, !isSaving, !isSavedToLibrary else { return }
+        isSaving = true
+        defer { isSaving = false }
         do {
             _ = try await photoLibrary.saveVideo(at: result.processedURL)
             self.isSavedToLibrary = true
@@ -389,11 +407,21 @@ public final class ConvertViewModel: ObservableObject {
         } catch {
             self.errorMessage = "Failed to save video: \(error.localizedDescription)"
             self.showErrorAlert = true
+            return
+        }
+        if let historyID {
+            do { try await historyStorage.markSaved(ids: [historyID]) }
+            catch {
+                errorMessage = error.localizedDescription
+                showErrorAlert = true
+            }
         }
     }
-    
-    func nextVideo() async {
-        guard !pendingVideos.isEmpty else { return }
+
+    func nextVideo(discardUnsaved: Bool = false) async {
+        guard !isSaving, !isLoadingVideo, !isConverting,
+              discardUnsaved || conversionResult == nil || isSavedToLibrary,
+              !pendingVideos.isEmpty else { return }
         let next = pendingVideos.removeFirst()
         let rest = pendingVideos
         pendingVideos = []
@@ -410,6 +438,9 @@ public final class ConvertViewModel: ObservableObject {
     }
 
     public func resetSelection() {
+        guard !isSaving else { return }
+        historyID = nil
+        saveSuccessMessage = nil
         for item in pendingVideos {
             if let url = item.url { try? tempFileManager.cleanupTempFile(at: url) }
         }

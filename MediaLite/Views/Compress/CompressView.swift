@@ -13,6 +13,7 @@ import PhotosUI
 
 @MainActor
 public struct CompressView: View {
+    @State private var confirmDiscard = false
     @State private var importing = false
     @StateObject public var viewModel: CompressViewModel
     
@@ -26,7 +27,8 @@ public struct CompressView: View {
                 VStack(spacing: 20) {
                     if viewModel.isCompleted {
                         // Results State
-                        resultsView
+                        resultsView.disabled(viewModel.isSaving)
+                        if viewModel.isSaving { ProgressView("Saving…") }
                     } else if viewModel.isProcessing {
                         // Processing State
                         processingView
@@ -342,6 +344,12 @@ public struct CompressView: View {
                 individualResultsSection
             }
             
+            if !viewModel.failedItems.isEmpty {
+                ForEach(viewModel.failedItems) { item in
+                    Label(item.suggestedFileName, systemImage: "exclamationmark.triangle")
+                }
+                Button("Retry failed photos") { viewModel.startCompression() }
+            }
             // Action Buttons
             VStack(spacing: 12) {
                 Button {
@@ -363,7 +371,11 @@ public struct CompressView: View {
                 .accessibilityIdentifier("button_save_all_photos")
                 
                 Button("Done") {
-                    viewModel.clearSelection()
+                    if viewModel.isSavedToLibrary { viewModel.clearSelection() }
+                    else { confirmDiscard = true }
+                }
+                .confirmationDialog("Discard unsaved results?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                    Button("Discard", role: .destructive) { viewModel.clearSelection() }
                 }
                 .font(DesignSystem.Fonts.headline)
                 .foregroundStyle(DesignSystem.Colors.accent)
@@ -383,7 +395,7 @@ public struct CompressView: View {
             
             VStack(spacing: 8) {
                 ForEach(Array(viewModel.compressionResults.enumerated()), id: \.offset) { index, result in
-                    let item = viewModel.selectedItems.first { $0.url == result.originalURL }
+                    let item = viewModel.resultItems[result.compressedURL]
                     individualResultRow(for: result, item: item, index: index)
                 }
             }
@@ -405,6 +417,9 @@ public struct CompressView: View {
                     .foregroundStyle(DesignSystem.Colors.primaryText)
                     .lineLimit(1)
                 
+                if viewModel.savedURLs.contains(result.compressedURL) {
+                    Label("Saved to Photos", systemImage: "checkmark.circle")
+                }
                 if let limit = viewModel.encoding.targetBytes, result.compressedSize > limit {
                     Label("Target size missed", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)

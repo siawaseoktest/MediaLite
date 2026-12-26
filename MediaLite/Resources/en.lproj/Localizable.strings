@@ -185,3 +185,8 @@
 
 "PNG (lossless)" = "PNG (lossless)";
 "Estimated savings" = "Estimated savings";
+"Saved %d of %d, failed %d" = "Saved %d of %d, failed %d";
+"Discard unsaved results?" = "Discard unsaved results?";
+"Discard" = "Discard";
+"Retry failed photos" = "Retry failed photos";
+"Saving…" = "Saving…";
