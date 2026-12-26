@@ -27,7 +27,7 @@ public final class HistoryViewModel: ObservableObject {
     
     private let historyStore: any HistoryStorageProtocol
     
-    public init(historyStore: any HistoryStorageProtocol = HistoryStore()) {
+    public init(historyStore: any HistoryStorageProtocol = HistoryStorageService.shared) {
         self.historyStore = historyStore
     }
     

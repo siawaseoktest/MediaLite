@@ -83,7 +83,7 @@ public final class CompressViewModel: ObservableObject {
     // MARK: - Initialization
     public init(
         compressor: PhotoCompressorProtocol = PhotoCompressorService(),
-        historyStorage: HistoryStorageProtocol = HistoryStorageService(),
+        historyStorage: HistoryStorageProtocol = HistoryStorageService.shared,
         photoLibrary: PhotoLibraryProtocol = PhotoLibraryService(),
         tempFileManager: TempFileManager = .shared,
         appSettings: AppSettings = .load()

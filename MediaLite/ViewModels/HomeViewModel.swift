@@ -17,9 +17,10 @@ public final class HomeViewModel: ObservableObject {
     @Published public private(set) var isLoading: Bool = false
     @Published public var errorMessage: String? = nil
     
+    @Published private(set) var savedLibraryDelta: Int64 = 0
     private let historyStore: any HistoryStorageProtocol
     
-    public init(historyStore: any HistoryStorageProtocol = HistoryStore()) {
+    public init(historyStore: any HistoryStorageProtocol = HistoryStorageService.shared) {
         self.historyStore = historyStore
     }
     
@@ -29,6 +30,7 @@ public final class HomeViewModel: ObservableObject {
         
         do {
             let items = try await historyStore.loadHistory()
+            savedLibraryDelta = items.filter(\.isSavedToLibrary).reduce(0) { $0 + $1.byteDelta }
             self.recentItems = Array(items.prefix(5))
             
             let totalOriginal = items.reduce(Int64(0)) { $0 + $1.originalByteSize }

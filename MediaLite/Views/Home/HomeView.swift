@@ -58,9 +58,10 @@ public struct HomeView: View {
     
     private var heroCard: some View {
         VStack(alignment: .leading, spacing: 16) {
+            Text("Saved to Photos") + Text("  " + Formatters.formatBytes(viewModel.savedLibraryDelta))
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("LIFETIME SAVINGS")
+                    Text("Estimated savings")
                         .font(DesignSystem.Fonts.caption)
                         .fontWeight(.bold)
                         .foregroundStyle(DesignSystem.Colors.secondaryText)

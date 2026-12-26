@@ -15,6 +15,8 @@ import Foundation
 public protocol HistoryStorageProtocol: Sendable {
     func loadHistory() async throws -> [CompressionHistoryItem]
     func addItem(_ item: CompressionHistoryItem) async throws
+    func addItems(_ items: [CompressionHistoryItem]) async throws
+    func markSaved(ids: Set<UUID>) async throws
     func deleteItem(id: UUID) async throws
     func clearAllHistory() async throws
 }
@@ -23,6 +25,8 @@ public protocol HistoryStorageProtocol: Sendable {
 
 /// Thread-safe actor providing atomic JSON-backed compression history management.
 public actor HistoryStorageService: HistoryStorageProtocol {
+
+    public static let shared = HistoryStorageService()
 
     /// Default persistence file URL: `Application Support/MediaLite/history.json`.
     public static var defaultStorageURL: URL {
@@ -55,20 +59,33 @@ public actor HistoryStorageService: HistoryStorageProtocol {
     /// Loads persisted history items from disk.
     /// Safely handles non-existent or corrupted files by returning an empty array without crashing.
     public func loadHistory() async throws -> [CompressionHistoryItem] {
-        return readItemsFromDisk()
+        return try readItemsFromDisk()
     }
 
     /// Adds a new compression history record at the front of the list and persists atomically.
     /// Executed with zero suspension points to guarantee no actor reentrancy race conditions.
     public func addItem(_ item: CompressionHistoryItem) async throws {
-        var items = readItemsFromDisk()
-        items.insert(item, at: 0)
+        try await addItems([item])
+    }
+
+    public func addItems(_ batch: [CompressionHistoryItem]) async throws {
+        guard !batch.isEmpty else { return }
+        let previous = try readItemsFromDisk()
+        try persistItems(Array(batch.reversed()) + previous)
+    }
+
+    public func markSaved(ids: Set<UUID>) async throws {
+        guard !ids.isEmpty else { return }
+        var items = try readItemsFromDisk()
+        for index in items.indices where ids.contains(items[index].id) {
+            items[index].isSavedToLibrary = true
+        }
         try persistItems(items)
     }
 
     /// Updates an existing history record by ID and persists atomically.
     public func updateItem(_ item: CompressionHistoryItem) async throws {
-        var items = readItemsFromDisk()
+        var items = try readItemsFromDisk()
         if let index = items.firstIndex(where: { $0.id == item.id }) {
             items[index] = item
             try persistItems(items)
@@ -77,14 +94,14 @@ public actor HistoryStorageService: HistoryStorageProtocol {
 
     /// Deletes a single history record by ID and persists atomically.
     public func deleteItem(id: UUID) async throws {
-        var items = readItemsFromDisk()
+        var items = try readItemsFromDisk()
         items.removeAll { $0.id == id }
         try persistItems(items)
     }
 
     /// Deletes a set of history records by IDs and persists atomically in a single write.
     public func deleteItems(ids: Set<UUID>) async throws {
-        var items = readItemsFromDisk()
+        var items = try readItemsFromDisk()
         items.removeAll { ids.contains($0.id) }
         try persistItems(items)
     }
@@ -103,7 +120,7 @@ public actor HistoryStorageService: HistoryStorageProtocol {
         photoCount: Int,
         videoCount: Int
     ) {
-        let items = readItemsFromDisk()
+        let items = (try? readItemsFromDisk()) ?? []
         let totalOriginal = items.reduce(Int64(0)) { $0 + $1.originalByteSize }
         let totalCompressed = items.reduce(Int64(0)) { $0 + $1.compressedByteSize }
         let totalSaved = totalOriginal - totalCompressed
@@ -123,10 +140,8 @@ public actor HistoryStorageService: HistoryStorageProtocol {
 
     // MARK: - Private Disk Access (Synchronous to prevent actor reentrancy)
 
-    private func readItemsFromDisk() -> [CompressionHistoryItem] {
-        guard fileManager.fileExists(atPath: fileURL.path) else {
-            return []
-        }
+    private func readItemsFromDisk() throws -> [CompressionHistoryItem] {
+
         do {
             let data = try Data(contentsOf: fileURL)
             guard !data.isEmpty else {
@@ -135,8 +150,11 @@ public actor HistoryStorageService: HistoryStorageProtocol {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             return try decoder.decode([CompressionHistoryItem].self, from: data)
-        } catch {
-            // Return empty list on corrupted backing file, enabling graceful recovery
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch is DecodingError {
+            // Recover only after preserving the complete original. I/O errors propagate.
+            try fileManager.moveItem(at: fileURL, to: fileURL.appendingPathExtension(UUID().uuidString + ".corrupt"))
             return []
         }
     }

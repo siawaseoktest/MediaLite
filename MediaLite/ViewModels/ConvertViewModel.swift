@@ -130,7 +130,7 @@ public final class ConvertViewModel: ObservableObject {
     // MARK: - Initialization
     public init(
         videoProcessor: VideoProcessorProtocol = VideoProcessorService(),
-        historyStorage: HistoryStorageProtocol = HistoryStorageService(),
+        historyStorage: HistoryStorageProtocol = HistoryStorageService.shared,
         photoLibrary: PhotoLibraryProtocol = PhotoLibraryService(),
         tempFileManager: TempFileManager = .shared,
         appSettings: AppSettings = .load()
