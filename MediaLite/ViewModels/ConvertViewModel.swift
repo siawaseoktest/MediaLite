@@ -465,7 +465,7 @@ public final class ConvertViewModel: ObservableObject {
             self.isSavedToLibrary = true
             self.saveSuccessMessage = "Video saved to Photo Library"
         } catch {
-            self.errorMessage = "Failed to save video: \(error.localizedDescription)"
+            self.errorMessage = Formatters.localized("Video save failed") + "\n" + error.localizedDescription
             self.showErrorAlert = true
             return
         }

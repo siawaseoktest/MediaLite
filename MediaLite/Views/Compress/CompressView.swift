@@ -324,7 +324,7 @@ public struct CompressView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("BATCH COMPRESSION COMPLETE")
+                        Text(LocalizedStringKey(viewModel.failedItems.isEmpty ? "BATCH COMPRESSION COMPLETE" : "Some photos are unfinished"))
                             .font(DesignSystem.Fonts.caption)
                             .fontWeight(.bold)
                             .foregroundStyle(DesignSystem.Colors.secondaryText)
@@ -376,7 +376,13 @@ public struct CompressView: View {
                 } label: {
                     HStack {
                         Image(systemName: viewModel.isSavedToLibrary ? "checkmark.circle.fill" : "square.and.arrow.down.fill")
-                        Text(LocalizedStringKey(viewModel.isSavedToLibrary ? "Saved to Photos" : "Save All to Photo Library"))
+                        if viewModel.isSavedToLibrary {
+                            Text("Saved to Photos")
+                        } else if viewModel.savedURLs.isEmpty {
+                            Text("Save All to Photo Library")
+                        } else {
+                            Text("Save remaining photos")
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(DesignSystem.Metrics.paddingMedium)
@@ -434,6 +440,10 @@ public struct CompressView: View {
                     .foregroundStyle(DesignSystem.Colors.primaryText)
                     .lineLimit(1)
                 
+                if let size = result.pixelSize {
+                    Text("\(result.format.preferredFilenameExtension?.uppercased() ?? "") · \(Int(size.width)) × \(Int(size.height)) px")
+                        .font(.caption)
+                }
                 if viewModel.savedURLs.contains(result.compressedURL) {
                     Label("Saved to Photos", systemImage: "checkmark.circle")
                 }

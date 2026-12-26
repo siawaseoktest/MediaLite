@@ -132,10 +132,22 @@ public enum Formatters {
         }
     }
     
+    static func localized(_ key: String) -> String {
+        let language = AppSettings.load().appLanguage
+        let bundle: Bundle
+        if language != .system, let path = Bundle.main.path(forResource: language.rawValue, ofType: "lproj"),
+           let override = Bundle(path: path) {
+            bundle = override
+        } else {
+            bundle = .main
+        }
+        return bundle.localizedString(forKey: key, value: nil, table: nil)
+    }
+
     static func localizedSavings(originalSize: Int64, compressedSize: Int64) -> String {
         let delta = originalSize - compressedSize
-        guard delta != 0 else { return String(localized: "No size change") }
-        let format = delta > 0 ? String(localized: "Saved %@ (-%.1f%%)") : String(localized: "Increased by %@ (+%.1f%%)")
+        guard delta != 0 else { return localized("No size change") }
+        let format = localized(delta > 0 ? "Saved %@ (-%.1f%%)" : "Increased by %@ (+%.1f%%)")
         return String(format: format, formatBytes(abs(delta)), Double(abs(delta)) * 100 / Double(max(originalSize, 1)))
     }
 

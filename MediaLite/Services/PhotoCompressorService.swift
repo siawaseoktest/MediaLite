@@ -187,6 +187,7 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
         let candidate = destinationFolder.appendingPathComponent("." + UUID().uuidString)
         defer { try? fileManager.removeItem(at: candidate) }
         var finalCompressedSize = Int64.max
+        var pixelSize = CGSize.zero
         let limit = settings.targetBytes ?? originalSize
 
         func encodeSize(_ maxPixelSize: Int) throws {
@@ -270,6 +271,7 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
                         try fileManager.removeItem(at: destinationURL)
                     }
                     try fileManager.moveItem(at: candidate, to: destinationURL)
+                    pixelSize = CGSize(width: finalWidth, height: finalHeight)
                     finalCompressedSize = writtenSize
                 }
                 return fits
@@ -306,6 +308,7 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
            (sourceProperties[kCGImagePropertyOrientation] as? Int ?? 1) == 1 {
             try fileManager.removeItem(at: destinationURL)
             try fileManager.copyItem(at: sourceURL, to: destinationURL)
+            pixelSize = size
             finalCompressedSize = originalSize
         }
         compressionSucceeded = true
@@ -315,7 +318,8 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             compressedURL: destinationURL,
             originalSize: originalSize,
             compressedSize: finalCompressedSize,
-            format: targetUTType
+            format: targetUTType,
+            pixelSize: pixelSize
         )
     }
 }

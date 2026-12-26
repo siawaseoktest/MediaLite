@@ -162,7 +162,7 @@ public struct ConvertView: View {
                 } label: {
                     HStack {
                         Image(systemName: "bolt.fill")
-                        Text("Start Video Compression")
+                        Text(LocalizedStringKey(viewModel.optionCompress ? "Start Video Compression" : "Start Conversion"))
                             .font(DesignSystem.Fonts.headline)
                     }
                     .frame(maxWidth: .infinity)

@@ -16,19 +16,22 @@ public struct PhotoCompressionResult: Sendable, Equatable {
     public let originalSize: Int64
     public let compressedSize: Int64
     public let format: UTType
+    public let pixelSize: CGSize?
     
     public init(
         originalURL: URL,
         compressedURL: URL,
         originalSize: Int64,
         compressedSize: Int64,
-        format: UTType
+        format: UTType,
+        pixelSize: CGSize? = nil
     ) {
         self.originalURL = originalURL
         self.compressedURL = compressedURL
         self.originalSize = originalSize
         self.compressedSize = compressedSize
         self.format = format
+        self.pixelSize = pixelSize
     }
     
     /// Difference in bytes (positive indicates bytes saved, negative indicates size increase).

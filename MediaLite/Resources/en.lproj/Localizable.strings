@@ -202,3 +202,7 @@
 "HDR requires original resolution, HEVC and HLG or PQ." = "HDR requires original resolution, HEVC and HLG or PQ.";
 "Video settings unsupported on this device" = "Video settings unsupported on this device";
 "Incomplete or unexpected video output" = "Incomplete or unexpected video output";
+"Save remaining photos" = "Save remaining photos";
+"Some photos are unfinished" = "Some photos are unfinished";
+"Start Conversion" = "Start Conversion";
+"Video save failed" = "Video save failed";

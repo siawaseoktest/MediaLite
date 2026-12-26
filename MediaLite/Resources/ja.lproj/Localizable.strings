@@ -202,3 +202,7 @@
 "HDR requires original resolution, HEVC and HLG or PQ." = "HDRの維持にはサイズ削減モード、元の解像度、HEVC、HLGまたはPQが必要です。";
 "Video settings unsupported on this device" = "この端末は指定の動画設定に対応していません。";
 "Incomplete or unexpected video output" = "出力の映像、音声、色空間または再生時間を確認できませんでした。";
+"Save remaining photos" = "未保存の写真を保存";
+"Some photos are unfinished" = "未処理または失敗した写真があります";
+"Start Conversion" = "変換を開始";
+"Video save failed" = "動画を保存できませんでした";

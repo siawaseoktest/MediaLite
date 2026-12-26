@@ -74,8 +74,8 @@ public enum ResolutionLimit: Int, CaseIterable, Sendable {
     case original = 0, ultraHD = 3840, fullHD = 1920, hd = 1280, sd = 854, compact = 640
 
     var label: String {
-        if self == .original { return String(localized: "Original resolution") }
-        return String(format: String(localized: "Long edge %d px"), rawValue)
+        if self == .original { return Formatters.localized("Original resolution") }
+        return String(format: Formatters.localized("Long edge %d px"), rawValue)
     }
 
     func size(for source: CGSize, video: Bool = false) -> CGSize {

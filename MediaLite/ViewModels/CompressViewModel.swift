@@ -416,7 +416,7 @@ public final class CompressViewModel: ObservableObject {
             }
         }
         isSavedToLibrary = savedURLs.count == compressionResults.count
-        let summary = String(format: String(localized: "Saved %d of %d, failed %d"),
+        let summary = String(format: Formatters.localized("Saved %d of %d, failed %d"),
                              savedURLs.count, compressionResults.count, failures.count)
         saveSuccessMessage = isSavedToLibrary ? summary : nil
         do {
