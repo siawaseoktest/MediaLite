@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UniformTypeIdentifiers
 import CoreGraphics
 
 /// Defines the user-selectable compression intensity levels and their underlying scaling parameters.
@@ -94,6 +95,23 @@ public enum ResolutionLimit: Int, CaseIterable, Sendable {
 }
 
 public struct EncodingSettings: Sendable {
+    public enum PhotoFormat: Sendable, Hashable {
+        case automatic, heic, jpeg, png
+
+        func output(for input: UTType) -> UTType {
+            switch self {
+            case .heic: return .heic
+            case .jpeg: return .jpeg
+            case .png: return .png
+            case .automatic:
+                if input.conforms(to: .heif) || input == .heic { return .heic }
+                return input == .jpeg ? .jpeg : .png
+            }
+        }
+    }
+
+    public var photoFormat: PhotoFormat = .automatic
+    public var keepMetadata = true
     public enum Codec: Sendable, Hashable { case automatic, h264, hevc }
     public var codec: Codec = .automatic
     public var fpsLimit = 0

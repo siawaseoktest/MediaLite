@@ -1,4 +1,5 @@
 import XCTest
+import ImageIO
 import AVFoundation
 import UniformTypeIdentifiers
 @testable import MediaLite
@@ -68,7 +69,10 @@ extension EncodingTests {
             durationSeconds: 1, fps: 30, resolution: CGSize(width: 960, height: 540), hasAudio: false, isHDR: false
         )
         let output = TempFileManager.shared.createTempFileURL(extension: "mp4")
-        defer { try? TempFileManager.shared.cleanupTempFiles(at: [source, output]) }
+        defer {
+            try? FileManager.default.removeItem(at: source)
+            try? FileManager.default.removeItem(at: output)
+        }
         var settings = EncodingSettings()
         settings.codec = .h264
         settings.fpsLimit = 24
@@ -83,5 +87,31 @@ extension EncodingTests {
         let rate = try await track.load(.nominalFrameRate)
         XCTAssertEqual(size, CGSize(width: 640, height: 360))
         XCTAssertEqual(rate, 24, accuracy: 1)
+    }
+}
+
+extension EncodingTests {
+    func testRemoveMetadataAfterRotation() async throws {
+        let source = try SyntheticAssetGenerator.createHEIC(width: 320, height: 240, orientation: .right)
+        let output = TempFileManager.shared.createTempFileURL(extension: "jpg")
+        defer {
+            try? FileManager.default.removeItem(at: source)
+            try? FileManager.default.removeItem(at: output)
+        }
+        var settings = EncodingSettings()
+        settings.photoFormat = .jpeg
+        settings.keepMetadata = false
+        let result = try await PhotoCompressorService(settings: settings).compressPhoto(
+            at: source, strength: .medium, destinationURL: output
+        )
+        XCTAssertEqual(result.format, .jpeg)
+        let image = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+        let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any])
+        XCTAssertEqual(props[kCGImagePropertyPixelWidth] as? Int, 240)
+        XCTAssertEqual(props[kCGImagePropertyPixelHeight] as? Int, 320)
+        XCTAssertEqual(props[kCGImagePropertyOrientation] as? Int ?? 1, 1)
+        let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        XCTAssertNil(exif?[kCGImagePropertyExifDateTimeOriginal])
+        XCTAssertNil(props[kCGImagePropertyGPSDictionary])
     }
 }

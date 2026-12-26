@@ -94,6 +94,7 @@ public final class CompressViewModel: ObservableObject {
         self.tempFileManager = tempFileManager
         self.appSettings = appSettings
         self.selectedQuality = appSettings.defaultCompressionStrength
+        self.encoding.keepMetadata = false
     }
     
     /// Synchronizes quality with current settings if no active batch and not explicitly overridden.
@@ -267,7 +268,7 @@ public final class CompressViewModel: ObservableObject {
                 self.overallProgress = Double(idx) / Double(total)
                 
                 guard let sourceURL = item.url else { continue }
-                let ext = item.format.preferredFilenameExtension ?? "jpg"
+                let ext = self.encoding.photoFormat.output(for: item.format).preferredFilenameExtension ?? "jpg"
                 let destURL = self.tempFileManager.createTempFileURL(extension: ext)
                 
                 do {

@@ -170,3 +170,17 @@
 "HEVC (smaller)" = "HEVC（小さい）";
 
 "H.264 (compatible)" = "H.264（互換）";
+
+"Photo output" = "写真の出力形式";
+
+"Automatic format" = "自動（JPEG・HEIC以外はPNG）";
+
+"Keep EXIF and GPS" = "EXIF・位置情報を保持";
+
+"PNG photos may be much larger" = "PNGは写真のファイルサイズが大幅に増える場合があります";
+
+"HEIC (smaller)" = "HEIC（小さい）";
+
+"JPEG (compatible)" = "JPEG（互換）";
+
+"PNG (lossless)" = "PNG（可逆）";

@@ -65,8 +65,21 @@ public struct CompressView: View {
                     Text(limit.label).tag(limit)
                 }
             }
-            // Quality Selector
-            qualitySelectorSection
+            Picker("Photo output", selection: $viewModel.encoding.photoFormat) {
+                Text("Automatic format").tag(EncodingSettings.PhotoFormat.automatic)
+                Text("HEIC (smaller)").tag(EncodingSettings.PhotoFormat.heic)
+                Text("JPEG (compatible)").tag(EncodingSettings.PhotoFormat.jpeg)
+                Text("PNG (lossless)").tag(EncodingSettings.PhotoFormat.png)
+            }
+            Toggle("Keep EXIF and GPS", isOn: $viewModel.encoding.keepMetadata)
+            if viewModel.encoding.photoFormat == .png || viewModel.selectedItems.contains(where: {
+                viewModel.encoding.photoFormat.output(for: $0.format) == .png
+            }) {
+                Text("PNG photos may be much larger").foregroundStyle(.orange)
+            }
+            if viewModel.encoding.targetBytes == nil && viewModel.encoding.photoFormat != .png {
+                qualitySelectorSection
+            }
             
             Button("Add from Files") { importing = true }
             // Photo Picker Drop Zone
@@ -370,7 +383,7 @@ public struct CompressView: View {
             
             VStack(spacing: 8) {
                 ForEach(Array(viewModel.compressionResults.enumerated()), id: \.offset) { index, result in
-                    let item = index < viewModel.selectedItems.count ? viewModel.selectedItems[index] : nil
+                    let item = viewModel.selectedItems.first { $0.url == result.originalURL }
                     individualResultRow(for: result, item: item, index: index)
                 }
             }

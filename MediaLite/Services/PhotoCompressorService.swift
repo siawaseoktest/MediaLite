@@ -2,11 +2,6 @@
 //  PhotoCompressorService.swift
 //  MediaLite
 //
-//  Production-grade streaming ImageIO photo compression engine.
-//  Implements PhotoCompressorProtocol with strict memory bounds (<30MB peak),
-//  genuine lossy and dimension scaling across JPEG, HEIC, and PNG,
-//  and full metadata/alpha preservation.
-//
 
 import Foundation
 import CoreGraphics
@@ -147,10 +142,14 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
         guard let rawTypeIdentifier = CGImageSourceGetType(imageSource) else {
             throw PhotoCompressionError.unsupportedFormat("Unable to detect image format")
         }
-        let (targetUTType, targetCFType) = try resolveTargetFormat(
-            typeIdentifier: rawTypeIdentifier as String,
-            fileURL: sourceURL
-        )
+        guard let inputType = UTType(rawTypeIdentifier as String), inputType.conforms(to: .image) else {
+            throw PhotoCompressionError.unsupportedFormat(rawTypeIdentifier as String)
+        }
+        if imageCount > 1 && (inputType == .gif || inputType == .webP || inputType == .png) {
+            throw MediaFileImporter.Failure.animated
+        }
+        let targetUTType = settings.photoFormat.output(for: inputType)
+        let targetCFType = targetUTType.identifier as CFString
 
         // 6. Metadata and dimension inspection
         guard let sourceProperties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, sourceOptions as CFDictionary) as? [CFString: Any] else {
@@ -219,14 +218,17 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             // 10. Prepare base output metadata dictionary
             // Keep essential metadata (EXIF/TIFF date, camera info) while avoiding redundant profile bloat
             var baseProperties: [CFString: Any] = [:]
-            if let tiff = sourceProperties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+            if settings.keepMetadata {
+                baseProperties[kCGImagePropertyGPSDictionary] = sourceProperties[kCGImagePropertyGPSDictionary]
+            }
+            if settings.keepMetadata, let tiff = sourceProperties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
                 var cleanTIFF = tiff
                 cleanTIFF[kCGImagePropertyTIFFOrientation] = CGImagePropertyOrientation.up.rawValue
                 cleanTIFF[kCGImagePropertyPixelWidth] = finalWidth
                 cleanTIFF[kCGImagePropertyPixelHeight] = finalHeight
                 baseProperties[kCGImagePropertyTIFFDictionary] = cleanTIFF
             }
-            if let exif = sourceProperties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+            if settings.keepMetadata, let exif = sourceProperties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
                 var cleanExif = exif
                 cleanExif[kCGImagePropertyExifPixelXDimension] = finalWidth
                 cleanExif[kCGImagePropertyExifPixelYDimension] = finalHeight
@@ -293,6 +295,15 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             edge = max(64, edge * 2 / 3)
         }
 
+        // An unchanged original is safe only when no requested transformation would be lost.
+        if finalCompressedSize > originalSize, settings.targetBytes == nil,
+           settings.keepMetadata, settings.photoFormat == .automatic, targetUTType == inputType,
+           imageCount == 1, size == CGSize(width: origWidth, height: origHeight),
+           (sourceProperties[kCGImagePropertyOrientation] as? Int ?? 1) == 1 {
+            try fileManager.removeItem(at: destinationURL)
+            try fileManager.copyItem(at: sourceURL, to: destinationURL)
+            finalCompressedSize = originalSize
+        }
         compressionSucceeded = true
 
         return PhotoCompressionResult(
@@ -302,35 +313,5 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             compressedSize: finalCompressedSize,
             format: targetUTType
         )
-    }
-
-    // MARK: - Format Resolution
-
-    private func resolveTargetFormat(
-        typeIdentifier: String,
-        fileURL: URL
-    ) throws -> (utType: UTType, cfType: CFString) {
-        let ext = fileURL.pathExtension.lowercased()
-
-        if let utType = UTType(typeIdentifier) {
-            if utType.conforms(to: .heic) || utType.conforms(to: .heif) || ext == "heic" {
-                return (UTType.heic, UTType.heic.identifier as CFString)
-            } else if utType.conforms(to: .jpeg) || ext == "jpg" || ext == "jpeg" {
-                return (UTType.jpeg, UTType.jpeg.identifier as CFString)
-            } else if utType.conforms(to: .png) || ext == "png" {
-                return (UTType.png, UTType.png.identifier as CFString)
-            }
-        }
-
-        // Fallback by extension
-        if ext == "heic" {
-            return (UTType.heic, UTType.heic.identifier as CFString)
-        } else if ext == "jpg" || ext == "jpeg" {
-            return (UTType.jpeg, UTType.jpeg.identifier as CFString)
-        } else if ext == "png" {
-            return (UTType.png, UTType.png.identifier as CFString)
-        }
-
-        throw PhotoCompressionError.unsupportedFormat(typeIdentifier)
     }
 }

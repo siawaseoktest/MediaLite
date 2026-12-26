@@ -170,3 +170,17 @@
 "HEVC (smaller)" = "HEVC (smaller)";
 
 "H.264 (compatible)" = "H.264 (compatible)";
+
+"Photo output" = "Photo output";
+
+"Automatic format" = "Automatic format";
+
+"Keep EXIF and GPS" = "Keep EXIF and GPS";
+
+"PNG photos may be much larger" = "PNG photos may be much larger";
+
+"HEIC (smaller)" = "HEIC (smaller)";
+
+"JPEG (compatible)" = "JPEG (compatible)";
+
+"PNG (lossless)" = "PNG (lossless)";
