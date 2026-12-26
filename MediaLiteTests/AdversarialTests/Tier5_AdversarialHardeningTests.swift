@@ -1536,7 +1536,8 @@ final class Tier5_ViewModelAndUIStateAdversarialTests: XCTestCase {
             compressor: mockCompressor,
             historyStorage: historyStore,
             photoLibrary: mockPhotoLibrary,
-            tempFileManager: tempFileManager
+            tempFileManager: tempFileManager,
+            appSettings: AppSettings(autoSaveToLibrary: true)
         )
 
         for i in 0..<3 {
@@ -1555,13 +1556,21 @@ final class Tier5_ViewModelAndUIStateAdversarialTests: XCTestCase {
             attempts += 1
         }
 
-        XCTAssertTrue(viewModel.isCompleted)
         XCTAssertFalse(viewModel.isProcessing)
+        XCTAssertEqual(mockCompressor.callCount, 3)
+        XCTAssertEqual(viewModel.overallProgress, 1.0)
+        XCTAssertFalse(viewModel.isCompleted, "A batch with no results must stay on the selection screen")
+        XCTAssertEqual(viewModel.selectedItems.count, 3, "Keep the failed items available for retry")
+        XCTAssertTrue(viewModel.showErrorAlert)
+        XCTAssertFalse(viewModel.isSavedToLibrary)
         XCTAssertTrue(viewModel.compressionResults.isEmpty)
         XCTAssertEqual(viewModel.totalOriginalSize, 0)
         XCTAssertEqual(viewModel.totalSavedBytes, 0)
         XCTAssertEqual(viewModel.totalReductionPercentage, 0.0)
         XCTAssertNotNil(viewModel.errorMessage)
+
+        let history = try await historyStore.loadHistory()
+        XCTAssertTrue(history.isEmpty)
 
         // Calling saveAllToLibrary when compressionResults is empty must safely return
         await viewModel.saveAllToLibrary()
