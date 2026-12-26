@@ -133,7 +133,7 @@ extension EncodingTests {
         XCTAssertEqual(out.lastPathComponent, "旅行_京都_compressed.jpg")
         XCTAssertNotEqual(other, out)
         try Data([1]).write(to: out)
-        try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: local.path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)], ofItemAtPath: local.path)
         try files.purgeOrphanedTempFiles(olderThan: 1)
         try files.purgeAllTempFiles()
         XCTAssertTrue(FileManager.default.fileExists(atPath: local.path))
@@ -207,5 +207,67 @@ extension EncodingTests {
             let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any]
             XCTAssertEqual(exif?[kCGImagePropertyExifDateTimeOriginal] as? String, keep ? "2026:01:01 12:00:00" : nil)
         }
+    }
+}
+
+extension EncodingTests {
+    func testHDRPolicyAndCompatibilityOutput() async throws {
+        let source = try await SyntheticAssetGenerator.createVideo(
+            durationSeconds: 0.5, fps: 30, resolution: CGSize(width: 640, height: 480),
+            hasAudio: true, isHDR: true)
+        defer { try? FileManager.default.removeItem(at: source) }
+        for mode in VideoProcessingMode.allCases {
+            let output = TempFileManager.shared.createTempFileURL(extension: "mp4")
+            defer { try? FileManager.default.removeItem(at: output) }
+            var settings = EncodingSettings()
+            settings.toneMapHDR = mode != .reduceSize
+            let service = VideoProcessorService(settings: settings)
+            let process = service.processVideo(at: source, mode: mode, strength: .medium, destinationURL: output)
+            let result = try await process.task.value
+            XCTAssertGreaterThan(result.processedSize, 0)
+            let metadata = try await service.inspectVideo(at: output)
+            XCTAssertEqual(metadata.isHDR, mode == .reduceSize)
+            XCTAssertEqual(metadata.codec, mode == .reduceSize ? "HEVC" : "H.264")
+            XCTAssertTrue(metadata.hasAudio)
+            let tracks = try await AVURLAsset(url: output).loadTracks(withMediaType: .video)
+            let track = try XCTUnwrap(tracks.first)
+            let descriptions = try await track.load(.formatDescriptions)
+            let description = try XCTUnwrap(descriptions.first)
+            let properties = try XCTUnwrap(CMFormatDescriptionGetExtensions(description) as? [CFString: Any])
+            let transfer = properties[kCVImageBufferTransferFunctionKey] as? String
+            XCTAssertEqual(transfer, mode == .reduceSize
+                ? kCVImageBufferTransferFunction_ITU_R_2100_HLG as String
+                : kCVImageBufferTransferFunction_ITU_R_709_2 as String)
+        }
+    }
+
+    func testPortraitResizeWritesNormalizedTransform() async throws {
+        let source = try await SyntheticAssetGenerator.createVideo(
+            durationSeconds: 0.5, fps: 30, resolution: CGSize(width: 960, height: 540),
+            hasAudio: false, isHDR: false,
+            transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 540, ty: 0))
+        let output = TempFileManager.shared.createTempFileURL(extension: "mp4")
+        defer {
+            try? FileManager.default.removeItem(at: source)
+            try? FileManager.default.removeItem(at: output)
+        }
+        var settings = EncodingSettings()
+        settings.resolution = .compact
+        let service = VideoProcessorService(settings: settings)
+        let process = service.processVideo(at: source, mode: .compressAndConvert, strength: .low, destinationURL: output)
+        let result = try await process.task.value
+        XCTAssertEqual(result.displaySize, CGSize(width: 360, height: 640))
+        let metadata = try await service.inspectVideo(at: output)
+        XCTAssertEqual(metadata.preferredTransform.tx, 360, accuracy: 0.01)
+        XCTAssertEqual(metadata.preferredTransform.ty, 0, accuracy: 0.01)
+    }
+
+    @MainActor
+    func testTargetSizeCommitKeepsExistingBytesUntilValidEdit() {
+        XCTAssertEqual(TargetSizeControl.committed(nil, current: 3_450_000), 3_450_000)
+        XCTAssertEqual(TargetSizeControl.committed("", current: 3_450_000), 3_450_000)
+        XCTAssertEqual(TargetSizeControl.committed("0", current: 3_450_000), 1_000)
+        XCTAssertEqual(TargetSizeControl.committed("120000", current: 3_450_000), 100_000_000_000)
+        XCTAssertNil(TargetSizeControl.committed("123", current: nil))
     }
 }
