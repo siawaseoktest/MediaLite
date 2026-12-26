@@ -19,7 +19,7 @@ struct MediaLiteApp: App {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
                 // Feature 6: Background orphaned temporary file purge
-                try? TempFileManager.shared.purgeOrphanedTempFiles()
+                try? TempFileManager.shared.purgeOrphanedTempFiles(olderThan: Double(AppSettings.load().maxCacheAgeDays) * 86400)
             }
         }
     }

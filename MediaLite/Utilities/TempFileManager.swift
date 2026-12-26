@@ -16,6 +16,29 @@ public final class TempFileManager: @unchecked Sendable {
     private let fileManager: FileManager
     private let tempSubdirectoryName: String
     private let lock = NSLock()
+    private var activeNames: Set<String> = []
+
+    /// Reserve a path before writing so that both purge operations skip it.
+    func reserve(extension ext: String, originalName: String? = nil) -> URL {
+        let fallback = createTempFileURL(extension: ext)
+        lock.lock()
+        defer { lock.unlock() }
+        var url = fallback
+        if let originalName {
+            let stem = (originalName as NSString).deletingPathExtension
+            let safe = stem.components(separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters)).joined(separator: "_")
+            var suffix = 1
+            repeat {
+                let number = suffix == 1 ? "" : "_\(suffix)"
+                let name = String(safe.prefix(48)) + "_compressed" + number + "." + fallback.pathExtension
+                if name.utf8.count > 240 || name.hasPrefix(".") { break }
+                url = baseDirectory.appendingPathComponent(name)
+                suffix += 1
+            } while activeNames.contains(url.lastPathComponent.lowercased()) || fileManager.fileExists(atPath: url.path)
+        }
+        activeNames.insert(url.lastPathComponent.lowercased())
+        return url
+    }
     
     public init(
         fileManager: FileManager = .default,
@@ -79,6 +102,7 @@ public final class TempFileManager: @unchecked Sendable {
             return
         }
         
+        activeNames.remove(url.lastPathComponent.lowercased())
         do {
             if fileManager.fileExists(atPath: targetStandardizedPath) {
                 try fileManager.removeItem(at: url)
@@ -133,7 +157,7 @@ public final class TempFileManager: @unchecked Sendable {
         let cutoffDate = Date().addingTimeInterval(-threshold)
         var purgedCount = 0
         
-        for fileURL in fileURLs {
+        for fileURL in fileURLs where !activeNames.contains(fileURL.lastPathComponent.lowercased()) {
             guard let values = try? fileURL.resourceValues(forKeys: resourceKeys),
                   values.isRegularFile == true,
                   let modDate = values.contentModificationDate else {
@@ -170,7 +194,7 @@ public final class TempFileManager: @unchecked Sendable {
         )
         
         var purgedCount = 0
-        for fileURL in fileURLs {
+        for fileURL in fileURLs where !activeNames.contains(fileURL.lastPathComponent.lowercased()) {
             do {
                 try fileManager.removeItem(at: fileURL)
                 purgedCount += 1

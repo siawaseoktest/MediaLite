@@ -282,7 +282,7 @@ public final class CompressViewModel: ObservableObject {
                 
                 guard let sourceURL = item.url else { continue }
                 let ext = self.encoding.photoFormat.output(for: item.format).preferredFilenameExtension ?? "jpg"
-                let destURL = self.tempFileManager.createTempFileURL(extension: ext)
+                let destURL = self.tempFileManager.reserve(extension: ext, originalName: item.suggestedFileName)
                 
                 do {
                     let result = try await self.compressor.configured(with: self.encoding).compressPhoto(

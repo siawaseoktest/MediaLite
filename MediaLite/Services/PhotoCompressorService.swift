@@ -190,7 +190,7 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             }
         }
 
-        let candidate = destinationFolder.appendingPathComponent(UUID().uuidString)
+        let candidate = destinationFolder.appendingPathComponent("." + UUID().uuidString)
         defer { try? fileManager.removeItem(at: candidate) }
         var finalCompressedSize = Int64.max
         let limit = settings.targetBytes ?? originalSize

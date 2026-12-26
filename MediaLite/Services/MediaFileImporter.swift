@@ -36,9 +36,11 @@ enum MediaFileImporter {
 
     static func load(_ url: URL, photo: Bool, files: TempFileManager) async throws -> MediaItem {
         let type = try type(for: url.pathExtension, photo: photo)
-        let local = files.createTempFileURL(extension: url.pathExtension)
+        let local = files.reserve(extension: url.pathExtension)
         do {
             try copy(url, to: local)
+            try Task.checkCancellation()
+            try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: local.path)
             let bytes = try local.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             if photo {
                 guard let source = CGImageSourceCreateWithURL(local as CFURL, nil),
@@ -50,14 +52,18 @@ enum MediaFileImporter {
                 if CGImageSourceGetCount(source) > 1 && (actual == .gif || actual == .webP) {
                     throw Failure.animated
                 }
-                return MediaItem(url: local, format: actual, originalDimensions: CGSize(width: width, height: height),
+                var item = MediaItem(url: local, format: actual, originalDimensions: CGSize(width: width, height: height),
                                  byteSize: Int64(bytes), state: .queued)
+                item.originalFileName = url.lastPathComponent
+                return item
             }
             let asset = AVURLAsset(url: local)
             guard try await asset.load(.isPlayable) else { throw Failure.movie }
             let info = try await VideoProcessorService().inspectVideo(at: local)
-            return MediaItem(url: local, format: type, originalDimensions: info.naturalSize,
+            var item = MediaItem(url: local, format: type, originalDimensions: info.naturalSize,
                              duration: info.duration, byteSize: Int64(bytes), state: .queued)
+            item.originalFileName = url.lastPathComponent
+            return item
         } catch {
             try? files.cleanupTempFile(at: local)
             throw error

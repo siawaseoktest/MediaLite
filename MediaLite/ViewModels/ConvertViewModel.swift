@@ -62,6 +62,7 @@ public final class ConvertViewModel: ObservableObject {
                     let item = try await MediaFileImporter.load(url, photo: false, files: tempFileManager)
                     if selectedVideoURL == nil, let local = item.url {
                         try await loadVideo(from: local)
+                        sourceFileName = item.suggestedFileName
                     } else {
                         pendingVideos.append(item)
                     }
@@ -310,7 +311,7 @@ public final class ConvertViewModel: ObservableObject {
         
         let preserveMOV = encoding.codec == .automatic && selectedMode == .reduceSize && sourceURL.pathExtension.lowercased() == "mov"
         let destinationExt = preserveMOV ? "mov" : "mp4"
-        let destinationURL = tempFileManager.createTempFileURL(extension: destinationExt)
+        let destinationURL = tempFileManager.reserve(extension: destinationExt, originalName: sourceFileName)
         
         let (stream, task) = videoProcessor.configured(with: encoding).processVideo(
             at: sourceURL,
@@ -373,6 +374,7 @@ public final class ConvertViewModel: ObservableObject {
                 self.isCompleted = true
                 if autoSave { await self.saveToPhotoLibrary() }
             } catch {
+                try? self.tempFileManager.cleanupTempFile(at: destinationURL)
                 if !Task.isCancelled && !(error is CancellationError) && (error as? VideoProcessingError) != .cancelled && (error as? VideoProcessingError) != .exportCancelled {
                     self.errorMessage = "Video conversion failed: \(error.localizedDescription)"
                     self.showErrorAlert = true
@@ -430,6 +432,7 @@ public final class ConvertViewModel: ObservableObject {
         if let url = next.url {
             do {
                 try await loadVideo(from: url)
+                sourceFileName = next.suggestedFileName
             } catch {
                 errorMessage = error.localizedDescription
                 showErrorAlert = true

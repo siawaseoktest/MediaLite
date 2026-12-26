@@ -23,6 +23,7 @@ public struct MediaItem: Identifiable, Equatable, Sendable {
     }
     
     public let id: UUID
+    public var originalFileName: String? = nil
     public var url: URL?
     public var data: Data?
     public var format: UTType
@@ -72,6 +73,7 @@ public struct MediaItem: Identifiable, Equatable, Sendable {
     
     /// Suggested file name derived from URL or UUID and format extension.
     public var suggestedFileName: String {
+        if let originalFileName { return originalFileName }
         if let url = url {
             return url.lastPathComponent
         }
