@@ -48,6 +48,7 @@ public final class ConvertViewModel: ObservableObject {
     private let appSettings: AppSettings
     
     // MARK: - Selection & Inspection
+    @Published public var encoding = EncodingSettings()
     @Published public var selectedPickerItem: PhotosPickerItem? = nil {
         didSet {
             if let item = selectedPickerItem {
@@ -283,7 +284,7 @@ public final class ConvertViewModel: ObservableObject {
         
         let destinationURL = tempFileManager.createTempFileURL(extension: destinationExt)
         
-        let (stream, task) = videoProcessor.processVideo(
+        let (stream, task) = videoProcessor.configured(with: encoding).processVideo(
             at: sourceURL,
             mode: selectedMode,
             strength: selectedStrength,

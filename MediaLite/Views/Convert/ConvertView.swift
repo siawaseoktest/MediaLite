@@ -107,6 +107,11 @@ public struct ConvertView: View {
     
     private var configurationView: some View {
         VStack(spacing: 20) {
+            Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
+                ForEach(ResolutionLimit.allCases, id: \.self) { limit in
+                    Text(limit.label).tag(limit)
+                }
+            }
             // Mode Selector
             modeSelectorSection
             

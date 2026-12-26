@@ -159,7 +159,7 @@ final class MediaBoundaryE2ETests: XCTestCase {
 
     // MARK: - 2. Extreme Aspect Ratios
 
-    /// Verifies that an ultra-wide panoramic image (4000x2) scaled with HIGH strength (0.74 scale)
+    /// Verifies that an ultra-wide panoramic image (4000x2) scaled with HIGH strength
     /// does not round the height down to 0 pixels and maintains an extreme aspect ratio.
     func testExtremeAspectRatioUltraWidePanoramicImage() async throws {
         let sourceURL = trackForCleanup(
@@ -253,7 +253,9 @@ final class MediaBoundaryE2ETests: XCTestCase {
         )
         let destinationURL = trackForCleanup(tempFileManager.createTempFileURL(extension: "jpg"))
 
-        let compressor: PhotoCompressorProtocol = PhotoCompressorService()
+        var settings = EncodingSettings()
+        settings.resolution = .ultraHD
+        let compressor = PhotoCompressorService(settings: settings)
         let result = try await compressor.compressPhoto(
             at: sourceURL,
             strength: .medium,
@@ -265,7 +267,7 @@ final class MediaBoundaryE2ETests: XCTestCase {
         XCTAssertGreaterThan(result.originalSize, 0)
         XCTAssertGreaterThan(result.compressedSize, 0)
 
-        // Read output dimensions to verify proper scaling factor (~0.87)
+        // Read output dimensions to verify proper scaling factor
         guard let source = CGImageSourceCreateWithURL(destinationURL as CFURL, nil) else {
             XCTFail("Failed to create CGImageSource from scaled JPEG")
             return
@@ -280,7 +282,7 @@ final class MediaBoundaryE2ETests: XCTestCase {
 
         XCTAssertLessThan(scaledWidth, 4000, "Scaled width should be less than original 4000")
         XCTAssertLessThan(scaledHeight, 3000, "Scaled height should be less than original 3000")
-        XCTAssertGreaterThan(scaledWidth, 2500, "Scaled width should be reasonable (~3480)")
+        XCTAssertGreaterThan(scaledWidth, 2500, "Scaled width should be reasonable (3840)")
     }
 
     // MARK: - 4. Ultra-Short Video Processing Boundary

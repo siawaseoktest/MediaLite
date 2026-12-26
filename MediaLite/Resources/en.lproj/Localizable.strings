@@ -134,3 +134,7 @@
 "File size increased by %@, %@ percent increase" = "File size increased by %@, %@ percent increase";
 "Total Space Saved" = "Total Space Saved";
 "Photos Compressed" = "Photos Compressed";
+
+"Resolution limit" = "Resolution limit";
+
+"Original resolution" = "Original resolution";

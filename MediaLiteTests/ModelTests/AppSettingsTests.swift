@@ -143,9 +143,9 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(CompressionStrength.medium.lossyQuality, 0.75)
         XCTAssertEqual(CompressionStrength.high.lossyQuality, 0.55)
         
-        XCTAssertEqual(CompressionStrength.low.dimensionScale, 0.95)
-        XCTAssertEqual(CompressionStrength.medium.dimensionScale, 0.87)
-        XCTAssertEqual(CompressionStrength.high.dimensionScale, 0.74)
+        XCTAssertEqual(ResolutionLimit.original.rawValue, 0)
+        XCTAssertEqual(ResolutionLimit.hd.rawValue, 1280)
+        XCTAssertEqual(ResolutionLimit.compact.rawValue, 640)
         
         for strength in CompressionStrength.allCases {
             XCTAssertFalse(strength.displayName.isEmpty)

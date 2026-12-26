@@ -69,11 +69,10 @@ final class MediaCombinationsE2ETests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
         XCTAssertGreaterThan(result.compressedSize, 0)
 
-        // Verify dimension scaling for LOW (0.95 scale): 400 * 0.95 = 380, 300 * 0.95 = 285
         let dimensions = extractDimensions(from: outputURL)
         XCTAssertNotNil(dimensions)
-        XCTAssertEqual(dimensions?.width ?? 0, 380, accuracy: 2.0)
-        XCTAssertEqual(dimensions?.height ?? 0, 285, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.width ?? 0, 400, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.height ?? 0, 300, accuracy: 2.0)
 
         // Verify EXIF metadata retention
         let exif = extractExifDictionary(from: outputURL)
@@ -108,11 +107,10 @@ final class MediaCombinationsE2ETests: XCTestCase {
         XCTAssertGreaterThan(result.reductionPercentage, 10.0)
         XCTAssertFalse(result.isSizeIncreased)
 
-        // Verify dimension scaling for HIGH (0.74 scale): 500 * 0.74 = 370
         let dimensions = extractDimensions(from: outputURL)
         XCTAssertNotNil(dimensions)
-        XCTAssertEqual(dimensions?.width ?? 0, 370, accuracy: 2.0)
-        XCTAssertEqual(dimensions?.height ?? 0, 370, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.width ?? 0, 500, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.height ?? 0, 500, accuracy: 2.0)
     }
 
     /// Pairwise Combination 3: PNG with Alpha x MEDIUM CompressionStrength.
@@ -142,11 +140,10 @@ final class MediaCombinationsE2ETests: XCTestCase {
         let hasAlpha = extractHasAlpha(from: outputURL)
         XCTAssertTrue(hasAlpha, "Alpha channel transparency must be preserved for PNG with alpha.")
 
-        // Verify dimension scaling for MEDIUM (0.87 scale): 300 * 0.87 = 261
         let dimensions = extractDimensions(from: outputURL)
         XCTAssertNotNil(dimensions)
-        XCTAssertEqual(dimensions?.width ?? 0, 261, accuracy: 2.0)
-        XCTAssertEqual(dimensions?.height ?? 0, 261, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.width ?? 0, 300, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.height ?? 0, 300, accuracy: 2.0)
     }
 
     /// Pairwise Combination 4: PNG with Alpha x HIGH CompressionStrength.
@@ -175,11 +172,10 @@ final class MediaCombinationsE2ETests: XCTestCase {
         let hasAlpha = extractHasAlpha(from: outputURL)
         XCTAssertTrue(hasAlpha)
 
-        // Verify dimension scaling for HIGH (0.74 scale): 400 * 0.74 = 296
         let dimensions = extractDimensions(from: outputURL)
         XCTAssertNotNil(dimensions)
-        XCTAssertEqual(dimensions?.width ?? 0, 296, accuracy: 2.0)
-        XCTAssertEqual(dimensions?.height ?? 0, 296, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.width ?? 0, 400, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.height ?? 0, 400, accuracy: 2.0)
     }
 
     /// Pairwise Combination 5: PNG Opaque x LOW CompressionStrength.
@@ -204,11 +200,10 @@ final class MediaCombinationsE2ETests: XCTestCase {
         XCTAssertEqual(result.format, .png)
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
 
-        // Verify dimension scaling for LOW (0.95 scale): 250 * 0.95 = 237.5 -> 237/238
         let dimensions = extractDimensions(from: outputURL)
         XCTAssertNotNil(dimensions)
-        XCTAssertEqual(dimensions?.width ?? 0, 237, accuracy: 2.0)
-        XCTAssertEqual(dimensions?.height ?? 0, 237, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.width ?? 0, 250, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.height ?? 0, 250, accuracy: 2.0)
     }
 
     /// Pairwise Combination 6: PNG Opaque x MEDIUM CompressionStrength.
@@ -233,11 +228,10 @@ final class MediaCombinationsE2ETests: XCTestCase {
         XCTAssertEqual(result.format, .png)
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
 
-        // Verify dimension scaling for MEDIUM (0.87 scale): 320 * 0.87 = 278, 240 * 0.87 = 208
         let dimensions = extractDimensions(from: outputURL)
         XCTAssertNotNil(dimensions)
-        XCTAssertEqual(dimensions?.width ?? 0, 278, accuracy: 2.0)
-        XCTAssertEqual(dimensions?.height ?? 0, 208, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.width ?? 0, 320, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.height ?? 0, 240, accuracy: 2.0)
     }
 
     /// Pairwise Combination 7: HEIC x MEDIUM CompressionStrength.
@@ -263,11 +257,10 @@ final class MediaCombinationsE2ETests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
         XCTAssertGreaterThan(result.compressedSize, 0)
 
-        // Verify dimension scaling for MEDIUM (0.87 scale): 300 * 0.87 = 261
         let dimensions = extractDimensions(from: outputURL)
         XCTAssertNotNil(dimensions)
-        XCTAssertEqual(dimensions?.width ?? 0, 261, accuracy: 2.0)
-        XCTAssertEqual(dimensions?.height ?? 0, 261, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.width ?? 0, 300, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.height ?? 0, 300, accuracy: 2.0)
     }
 
     /// Pairwise Combination 8: HEIC x HIGH CompressionStrength.
@@ -293,11 +286,10 @@ final class MediaCombinationsE2ETests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
         XCTAssertGreaterThan(result.compressedSize, 0)
 
-        // Verify dimension scaling for HIGH (0.74 scale): 400 * 0.74 = 296
         let dimensions = extractDimensions(from: outputURL)
         XCTAssertNotNil(dimensions)
-        XCTAssertEqual(dimensions?.width ?? 0, 296, accuracy: 2.0)
-        XCTAssertEqual(dimensions?.height ?? 0, 296, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.width ?? 0, 400, accuracy: 2.0)
+        XCTAssertEqual(dimensions?.height ?? 0, 400, accuracy: 2.0)
     }
 
     // MARK: - Group 2: Video Sources x VideoProcessingMode (Pairwise Combinations)

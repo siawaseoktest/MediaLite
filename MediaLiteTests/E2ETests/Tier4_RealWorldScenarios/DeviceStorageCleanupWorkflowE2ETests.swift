@@ -330,7 +330,7 @@ final class DeviceStorageCleanupWorkflowE2ETests: XCTestCase {
         let activeStrength = coldStartSettings.defaultCompressionStrength
         XCTAssertEqual(activeStrength, .high)
         XCTAssertEqual(activeStrength.lossyQuality, 0.55, "Downstream workflow must apply 0.55 quality factor for HIGH")
-        XCTAssertEqual(activeStrength.dimensionScale, 0.74, "Downstream workflow must apply 0.74 scale for HIGH")
+        XCTAssertEqual(activeStrength.lossyQuality, 0.55)
 
         // Video workflow retrieves persisted default mode:
         let activeVideoMode = coldStartSettings.defaultVideoMode

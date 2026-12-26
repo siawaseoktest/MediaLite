@@ -29,21 +29,6 @@ public enum CompressionStrength: String, CaseIterable, Codable, Sendable {
         }
     }
     
-    /// Target dimension scaling factor applied during downsampling (0.0 to 1.0).
-    /// - low: 0.95 (95% of original dimensions)
-    /// - medium: 0.87 (87% of original dimensions)
-    /// - high: 0.74 (74% of original dimensions)
-    public var dimensionScale: CGFloat {
-        switch self {
-        case .low:
-            return 0.95
-        case .medium:
-            return 0.87
-        case .high:
-            return 0.74
-        }
-    }
-    
     /// Human-readable title for UI presentation.
     public var displayName: String {
         switch self {
@@ -83,3 +68,32 @@ public enum CompressionStrength: String, CaseIterable, Codable, Sendable {
 
 /// Type alias for backward compatibility and semantic clarity across components.
 public typealias CompressionQuality = CompressionStrength
+
+public enum ResolutionLimit: Int, CaseIterable, Sendable {
+    case original = 0, ultraHD = 3840, fullHD = 1920, hd = 1280, sd = 854, compact = 640
+
+    var label: String {
+        switch self {
+        case .original: return String(localized: "Original resolution")
+        case .ultraHD: return "4K"
+        case .fullHD: return "1080p"
+        case .hd: return "720p"
+        case .sd: return "480p"
+        case .compact: return "360p"
+        }
+    }
+
+    func size(for source: CGSize, video: Bool = false) -> CGSize {
+        let edge = max(source.width, source.height)
+        let scale = self == .original || edge <= CGFloat(rawValue) ? 1 : CGFloat(rawValue) / edge
+        func pixels(_ length: CGFloat) -> CGFloat {
+            video ? max(2, floor(length * scale / 2) * 2) : max(1, (length * scale).rounded())
+        }
+        return CGSize(width: pixels(source.width), height: pixels(source.height))
+    }
+}
+
+public struct EncodingSettings: Sendable {
+    public var resolution: ResolutionLimit = .original
+    public init() {}
+}

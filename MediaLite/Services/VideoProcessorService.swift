@@ -101,7 +101,15 @@ public struct VideoMetadata: Sendable, Equatable {
 /// Production implementation of VideoProcessorProtocol using AVFoundation reader/writer pipelines.
 public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sendable {
 
-    public init() {}
+    private let settings: EncodingSettings
+
+    public init(settings: EncodingSettings = EncodingSettings()) {
+        self.settings = settings
+    }
+
+    public func configured(with settings: EncodingSettings) -> any VideoProcessorProtocol {
+        VideoProcessorService(settings: settings)
+    }
 
     // MARK: - VideoProcessorProtocol
 
@@ -398,10 +406,12 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             targetCodec = .h264
         }
 
-        // 6. Calculate dimensions and bitrate based on Mode and CompressionStrength
-        let dimensionScale: CGFloat = (mode == .compressAndConvert) ? strength.dimensionScale : 1.0
-        let targetWidth = max(2, Int(round(naturalSize.width * dimensionScale)) / 2 * 2)
-        let targetHeight = max(2, Int(round(naturalSize.height * dimensionScale)) / 2 * 2)
+        guard naturalSize.width >= 2, naturalSize.height >= 2 else {
+            throw VideoProcessingError.corruptVideo("Invalid frame dimensions")
+        }
+        let outputSize = settings.resolution.size(for: naturalSize, video: true)
+        let targetWidth = Int(outputSize.width)
+        let targetHeight = Int(outputSize.height)
 
         let bitrateFactor: Double = {
             switch strength {
@@ -490,7 +500,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         }
 
         let readerVideoOutput: AVAssetReaderOutput
-        if isHDR {
+        if isHDR || outputSize != naturalSize {
             let composition = try await Self.buildSDRVideoComposition(
                 for: asset,
                 track: videoTrack,

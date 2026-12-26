@@ -21,6 +21,7 @@ public final class CompressViewModel: ObservableObject {
     private let appSettings: AppSettings
     
     // MARK: - Configuration & Selection
+    @Published public var encoding = EncodingSettings()
     @Published public var selectedQuality: CompressionStrength
     @Published public var selectedPickerItems: [PhotosPickerItem] = [] {
         didSet {
@@ -246,7 +247,7 @@ public final class CompressViewModel: ObservableObject {
                 let destURL = self.tempFileManager.createTempFileURL(extension: ext)
                 
                 do {
-                    let result = try await self.compressor.compressPhoto(
+                    let result = try await self.compressor.configured(with: self.encoding).compressPhoto(
                         at: sourceURL,
                         strength: self.selectedQuality,
                         destinationURL: destURL

@@ -171,8 +171,8 @@ final class PhotoCompressorServiceTests: XCTestCase {
     // MARK: - 3. PNG Compression & Alpha Transparency Preservation
 
     func testPNGCompressionScalingAndAlphaPreservation() async throws {
-        let initialWidth = 300
-        let initialHeight = 300
+        let initialWidth = 800
+        let initialHeight = 800
         let sourceURL = trackURL(try SyntheticAssetGenerator.createPNG(
             width: initialWidth,
             height: initialHeight,
@@ -185,7 +185,9 @@ final class PhotoCompressorServiceTests: XCTestCase {
 
         let destURL = trackURL(tempFileManager.createTempFileURL(extension: "png"))
 
-        let result = try await compressor.compressPhoto(
+        var settings = EncodingSettings()
+        settings.resolution = .compact
+        let result = try await compressor.configured(with: settings).compressPhoto(
             at: sourceURL,
             strength: .high,
             destinationURL: destURL

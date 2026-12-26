@@ -371,7 +371,7 @@ final class WorkflowPairwiseE2ETests: XCTestCase {
             destinationURL: destURL
         )
 
-        // Step 5: Verify processing applied HIGH quality settings (0.74 dimension scale: 400 * 0.74 = 296)
+        // Step 5: Verify processing applied HIGH quality settings
         XCTAssertGreaterThan(result.compressedSize, 0)
         XCTAssertEqual(historyItem.compressionStrength, .high)
         XCTAssertTrue(historyItem.isSavedToLibrary, "History must inherit autoSaveToLibrary = true from mutated settings.")

@@ -56,7 +56,15 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
         kCGImageSourceShouldCacheImmediately: false
     ]
 
-    public init() {}
+    private let settings: EncodingSettings
+
+    public init(settings: EncodingSettings = EncodingSettings()) {
+        self.settings = settings
+    }
+
+    public func configured(with settings: EncodingSettings) -> any PhotoCompressorProtocol {
+        PhotoCompressorService(settings: settings)
+    }
 
     // MARK: - PhotoCompressorProtocol
 
@@ -155,9 +163,8 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             throw PhotoCompressionError.corruptImage("Invalid or non-positive image dimensions")
         }
 
-        // 7. Compute target dimension scaling based on CompressionStrength
-        let maxOriginalDimension = max(origWidth, origHeight)
-        let maxPixelSize = max(1, Int(round(maxOriginalDimension * strength.dimensionScale)))
+        let size = settings.resolution.size(for: CGSize(width: origWidth, height: origHeight))
+        let maxPixelSize = Int(max(size.width, size.height))
 
         // 8. Generate scaled thumbnail with orientation transform applied
         // Applying transform normalizes pixel layout upright, avoiding double-rotation.
@@ -279,7 +286,7 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
                     || (targetUTType == .heic && sourceExt == "heic")
                     || (targetUTType == .png && sourceExt == "png")
 
-                if matchesFormat && origOrientation == 1 {
+                if matchesFormat && origOrientation == 1 && size == CGSize(width: origWidth, height: origHeight) {
                     try? fileManager.removeItem(at: destinationURL)
                     try? fileManager.copyItem(at: sourceURL, to: destinationURL)
                     if let copiedAttrs = try? fileManager.attributesOfItem(atPath: destinationURL.path),

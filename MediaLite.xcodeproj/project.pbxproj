@@ -22,6 +22,7 @@
 		A10000012900000D00000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10000022900000D00000001 /* PrivacyInfo.xcprivacy */; };
 		A10000012900000E00000001 /* CompressionRatioCalculatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900000E00000001 /* CompressionRatioCalculatorTests.swift */; };
 		A10000012900000F00000001 /* AppSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900000F00000001 /* AppSettingsTests.swift */; };
+		F90000012900000F00000001 /* EncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90000022900000F00000001 /* EncodingTests.swift */; };
 		A10000012900001000000001 /* TempFileManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900001000000001 /* TempFileManagerTests.swift */; };
 		A10000012900001200000001 /* SyntheticAssetGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900001200000001 /* SyntheticAssetGenerator.swift */; };
 		A10000012900001300000001 /* SyntheticAssetGeneratorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900001300000001 /* SyntheticAssetGeneratorTests.swift */; };
@@ -99,6 +100,7 @@
 		A10000022900001100000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000022900000E00000001 /* CompressionRatioCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompressionRatioCalculatorTests.swift; sourceTree = "<group>"; };
 		A10000022900000F00000001 /* AppSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsTests.swift; sourceTree = "<group>"; };
+		F90000022900000F00000001 /* EncodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncodingTests.swift; sourceTree = "<group>"; };
 		A10000022900001000000001 /* TempFileManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempFileManagerTests.swift; sourceTree = "<group>"; };
 		A10000022900001200000001 /* SyntheticAssetGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticAssetGenerator.swift; sourceTree = "<group>"; };
 		A10000022900001300000001 /* SyntheticAssetGeneratorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticAssetGeneratorTests.swift; sourceTree = "<group>"; };
@@ -277,6 +279,7 @@
 			children = (
 				A10000022900000E00000001 /* CompressionRatioCalculatorTests.swift */,
 				A10000022900000F00000001 /* AppSettingsTests.swift */,
+				F90000022900000F00000001 /* EncodingTests.swift */,
 			);
 			path = ModelTests;
 			sourceTree = "<group>";
@@ -613,6 +616,7 @@
 			files = (
 				A10000012900000E00000001 /* CompressionRatioCalculatorTests.swift in Sources */,
 				A10000012900000F00000001 /* AppSettingsTests.swift in Sources */,
+				F90000012900000F00000001 /* EncodingTests.swift in Sources */,
 				A10000012900001000000001 /* TempFileManagerTests.swift in Sources */,
 				A10000012900002300000001 /* PhotoCompressorServiceTests.swift in Sources */,
 				A10000012900002700000001 /* VideoProcessorServiceTests.swift in Sources */,

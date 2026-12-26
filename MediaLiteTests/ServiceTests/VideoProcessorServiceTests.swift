@@ -240,10 +240,9 @@ final class VideoProcessorServiceTests: XCTestCase {
                 continue
             }
 
-            // Verify downscaled dimensions match strength.dimensionScale
             let outputSize = try await videoTrack.load(.naturalSize)
-            let expectedWidth = CGFloat(max(2, Int(round(initialWidth * strength.dimensionScale)) / 2 * 2))
-            let expectedHeight = CGFloat(max(2, Int(round(initialHeight * strength.dimensionScale)) / 2 * 2))
+            let expectedWidth = CGFloat(initialWidth)
+            let expectedHeight = CGFloat(initialHeight)
 
             XCTAssertEqual(outputSize.width, expectedWidth, accuracy: 2.0, "Width should be downscaled proportionally")
             XCTAssertEqual(outputSize.height, expectedHeight, accuracy: 2.0, "Height should be downscaled proportionally")

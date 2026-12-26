@@ -416,7 +416,7 @@ final class Tier5_ServicesAdversarialTests: XCTestCase {
         let (stream, task) = videoProcessor.processVideo(
             at: sourceURL,
             mode: .compressAndConvert,
-            strength: .high, // dimensionScale: 0.74
+            strength: .high,
             destinationURL: destURL
         )
 

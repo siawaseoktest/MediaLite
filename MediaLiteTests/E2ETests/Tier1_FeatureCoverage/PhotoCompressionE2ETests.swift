@@ -143,8 +143,8 @@ final class PhotoCompressionE2ETests: XCTestCase {
     // MARK: - 3. PNG Dimension Scaling
 
     func testPNGCompressionDownsamplesAndPreservesFormat() async throws {
-        let initialWidth = 400
-        let initialHeight = 400
+        let initialWidth = 800
+        let initialHeight = 800
         let sourceURL = trackURL(try SyntheticAssetGenerator.createPNG(
             width: initialWidth,
             height: initialHeight,
@@ -157,8 +157,9 @@ final class PhotoCompressionE2ETests: XCTestCase {
 
         let destURL = trackURL(TempFileManager.shared.createTempFileURL(extension: "png"))
 
-        // HIGH strength scales dimensions down by factor 0.74 (400 * 0.74 ≈ 296)
-        let result = try await compressor.compressPhoto(
+        var settings = EncodingSettings()
+        settings.resolution = .compact
+        let result = try await compressor.configured(with: settings).compressPhoto(
             at: sourceURL,
             strength: .high,
             destinationURL: destURL

@@ -134,3 +134,7 @@
 "File size increased by %@, %@ percent increase" = "%@ 増加 (%@%% 増加)";
 "Total Space Saved" = "合計削減容量";
 "Photos Compressed" = "圧縮した写真";
+
+"Resolution limit" = "解像度の上限（長辺）";
+
+"Original resolution" = "元のまま";

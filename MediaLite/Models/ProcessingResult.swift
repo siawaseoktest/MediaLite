@@ -104,6 +104,7 @@ public struct VideoProcessingResult: Sendable, Equatable {
 
 /// Interface contract for photo compression engines.
 public protocol PhotoCompressorProtocol: Sendable {
+    func configured(with settings: EncodingSettings) -> any PhotoCompressorProtocol
     func compressPhoto(
         at sourceURL: URL,
         strength: CompressionStrength,
@@ -113,6 +114,7 @@ public protocol PhotoCompressorProtocol: Sendable {
 
 /// Interface contract for video processing engines.
 public protocol VideoProcessorProtocol: Sendable {
+    func configured(with settings: EncodingSettings) -> any VideoProcessorProtocol
     func processVideo(
         at sourceURL: URL,
         mode: VideoProcessingMode,
@@ -126,3 +128,11 @@ public typealias ImageCompressorProtocol = PhotoCompressorProtocol
 public typealias CompressionOptions = CompressionStrength
 public typealias VideoConverterProtocol = VideoProcessorProtocol
 public typealias VideoConversionOptions = VideoProcessingMode
+
+public extension PhotoCompressorProtocol {
+    func configured(with settings: EncodingSettings) -> any PhotoCompressorProtocol { self }
+}
+
+public extension VideoProcessorProtocol {
+    func configured(with settings: EncodingSettings) -> any VideoProcessorProtocol { self }
+}
