@@ -35,15 +35,18 @@ public struct CompressView: View {
                     } else {
                         // Configuration & Selection State
                         configurationView.disabled(viewModel.isImporting)
-                        if viewModel.isImporting { ProgressView() }
+                        if viewModel.isImporting {
+                            ProgressView(value: viewModel.importProgress)
+                            Button("Cancel") { viewModel.cancelLoading() }
+                        }
                     }
                 }
                 .padding(.horizontal, DesignSystem.Metrics.paddingMedium)
                 .padding(.top, DesignSystem.Metrics.paddingSmall)
                 .padding(.bottom, DesignSystem.Metrics.paddingLarge)
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-                Task { await viewModel.importFiles(result) }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.jpeg, .heic, .heif, .png], allowsMultipleSelection: true) { result in
+                viewModel.beginImport(result)
             }
             .navigationTitle("Photos")
             .alert("Error", isPresented: $viewModel.showErrorAlert) {

@@ -17,7 +17,9 @@ import UniformTypeIdentifiers
 public struct MovieTransferable: Transferable {
     public let url: URL
     
-    public init(url: URL) {
+    let name: String
+    public init(url: URL, name: String? = nil) {
+        self.name = name ?? url.lastPathComponent
         self.url = url
     }
     
@@ -25,13 +27,9 @@ public struct MovieTransferable: Transferable {
         FileRepresentation(contentType: .movie) { movie in
             SentTransferredFile(movie.url)
         } importing: { received in
-            let ext = received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension
-            let tempURL = TempFileManager.shared.createTempFileURL(extension: ext)
-            if FileManager.default.fileExists(atPath: tempURL.path) {
-                try? FileManager.default.removeItem(at: tempURL)
-            }
-            try FileManager.default.copyItem(at: received.file, to: tempURL)
-            return MovieTransferable(url: tempURL)
+            let item = try await MediaFileImporter.load(received.file, photo: false, files: .shared)
+            guard let url = item.url else { throw MediaFileImporter.Failure.movie }
+            return MovieTransferable(url: url, name: item.suggestedFileName)
         }
     }
 }
@@ -52,16 +50,51 @@ public final class ConvertViewModel: ObservableObject {
     @Published private(set) var pendingVideos: [MediaItem] = []
     @Published private(set) var isImporting = false
 
+    private var loadingTask: Task<Void, Never>?
+    private var generation = UUID()
+    @Published private(set) var importProgress = 0.0
+
+    func beginImport(_ result: Result<[URL], Error>) {
+        loadingTask?.cancel()
+        loadingTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            await self?.importFiles(result)
+        }
+    }
+
+    func cancelLoading() {
+        generation = UUID()
+        loadingTask?.cancel()
+        loadingTask = nil
+        isImporting = false
+        isLoadingVideo = false
+        selectedPickerItem = nil
+    }
+
     func importFiles(_ result: Result<[URL], Error>) async {
+        let session = UUID()
+        generation = session
+        importProgress = 0
         isImporting = true
-        defer { isImporting = false }
+        defer { if session == generation { isImporting = false } }
         var failures: [String] = []
         do {
-            for url in try result.get() {
+            let urls = try result.get()
+            for (index, url) in urls.enumerated() {
+                guard session == generation, !Task.isCancelled else { return }
+                importProgress = Double(index) / Double(urls.count)
                 do {
                     let item = try await MediaFileImporter.load(url, photo: false, files: tempFileManager)
+                    guard session == generation, !Task.isCancelled else {
+                        if let local = item.url { try? tempFileManager.cleanupTempFile(at: local) }
+                        return
+                    }
                     if selectedVideoURL == nil, let local = item.url {
-                        try await loadVideo(from: local)
+                        do { try await loadVideo(from: local) }
+                        catch {
+                            try? tempFileManager.cleanupTempFile(at: local)
+                            throw error
+                        }
                         sourceFileName = item.suggestedFileName
                     } else {
                         pendingVideos.append(item)
@@ -73,6 +106,7 @@ public final class ConvertViewModel: ObservableObject {
         } catch {
             failures.append(error.localizedDescription)
         }
+        guard session == generation, !Task.isCancelled else { return }
         if !failures.isEmpty {
             errorMessage = ([String(localized: "Cannot read this format")] + failures).joined(separator: "\n")
             showErrorAlert = true
@@ -83,8 +117,9 @@ public final class ConvertViewModel: ObservableObject {
     @Published public var selectedPickerItem: PhotosPickerItem? = nil {
         didSet {
             if let item = selectedPickerItem {
-                Task { [weak self] in
-                    guard let self = self else { return }
+                loadingTask?.cancel()
+                loadingTask = Task { [weak self] in
+                    guard let self = self, !Task.isCancelled else { return }
                     await self.loadSelectedPickerItem(item)
                 }
             }
@@ -244,39 +279,40 @@ public final class ConvertViewModel: ObservableObject {
     // MARK: - Video Loading & Inspection
     
     public func loadSelectedPickerItem(_ item: PhotosPickerItem) async {
+        let session = UUID()
+        generation = session
         isLoadingVideo = true
-        defer { isLoadingVideo = false }
-        
+        defer { if session == generation { isLoadingVideo = false } }
         do {
-            if let movie = try await item.loadTransferable(type: MovieTransferable.self) {
+            guard let movie = try await item.loadTransferable(type: MovieTransferable.self) else {
+                throw MediaFileImporter.Failure.movie
+            }
+            do {
+                guard generation == session, !Task.isCancelled else { throw CancellationError() }
                 try await loadVideo(from: movie.url)
+                sourceFileName = movie.name
+            } catch {
+                try? TempFileManager.shared.cleanupTempFile(at: movie.url)
+                throw error
             }
         } catch {
-            self.errorMessage = "Failed to load video: \(error.localizedDescription)"
-            self.showErrorAlert = true
+            guard generation == session, !Task.isCancelled else { return }
+            selectedPickerItem = nil
+            errorMessage = error.localizedDescription
+            showErrorAlert = true
         }
     }
-    
+
     public func loadVideo(from fileURL: URL) async throws {
-        self.selectedVideoURL = fileURL
-        self.sourceFileName = fileURL.lastPathComponent
-        
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
-           let size = attrs[.size] as? NSNumber {
-            self.sourceFileSize = size.int64Value
-        }
-        
+        let session = generation
+        let metadata: VideoMetadata
         if let service = videoProcessor as? VideoProcessorService {
-            do {
-                self.videoMetadata = try await service.inspectVideo(at: fileURL)
-            } catch {
-                self.videoMetadata = nil
-            }
+            metadata = try await service.inspectVideo(at: fileURL)
         } else {
             // Default metadata fallback when mock is used
             let asset = AVURLAsset(url: fileURL)
             let durationSeconds = (try? await asset.load(.duration).seconds) ?? 0.0
-            self.videoMetadata = VideoMetadata(
+            metadata = VideoMetadata(
                 duration: durationSeconds,
                 naturalSize: CGSize(width: 1920, height: 1080),
                 preferredTransform: .identity,
@@ -286,7 +322,12 @@ public final class ConvertViewModel: ObservableObject {
             )
         }
         
-        if self.videoMetadata?.isHDR == true {
+        guard session == generation, !Task.isCancelled else { throw CancellationError() }
+        selectedVideoURL = fileURL
+        sourceFileName = fileURL.lastPathComponent
+        sourceFileSize = Int64((try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        videoMetadata = metadata
+        if metadata.isHDR {
             if selectedMode != .reduceSize {
                 self.optionToneMapping = true
             }
@@ -429,11 +470,16 @@ public final class ConvertViewModel: ObservableObject {
         pendingVideos = []
         resetSelection()
         pendingVideos = rest
+        let session = generation
+        isLoadingVideo = true
+        defer { if session == generation { isLoadingVideo = false } }
         if let url = next.url {
             do {
                 try await loadVideo(from: url)
                 sourceFileName = next.suggestedFileName
             } catch {
+                try? tempFileManager.cleanupTempFile(at: url)
+                guard session == generation else { return }
                 errorMessage = error.localizedDescription
                 showErrorAlert = true
             }
@@ -442,6 +488,7 @@ public final class ConvertViewModel: ObservableObject {
 
     public func resetSelection() {
         guard !isSaving else { return }
+        cancelLoading()
         historyID = nil
         saveSuccessMessage = nil
         for item in pendingVideos {

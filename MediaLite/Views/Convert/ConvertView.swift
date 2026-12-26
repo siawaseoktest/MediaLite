@@ -36,8 +36,15 @@ public struct ConvertView: View {
                         convertingView
                     } else {
                         // Configuration & Selection State
-                        configurationView.disabled(viewModel.isImporting)
-                        if viewModel.isImporting { ProgressView() }
+                        configurationView.disabled(viewModel.isImporting || viewModel.isLoadingVideo)
+                        if viewModel.isLoadingVideo {
+                            ProgressView()
+                            Button("Cancel") { viewModel.cancelLoading() }
+                        }
+                        if viewModel.isImporting {
+                            ProgressView(value: viewModel.importProgress)
+                            Button("Cancel") { viewModel.cancelLoading() }
+                        }
                     }
                 }
                 .padding(.horizontal, DesignSystem.Metrics.paddingMedium)
@@ -47,8 +54,8 @@ public struct ConvertView: View {
             .safeAreaInset(edge: .bottom) {
                 Color.clear.frame(height: 60)
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-                Task { await viewModel.importFiles(result) }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.movie], allowsMultipleSelection: true) { result in
+                viewModel.beginImport(result)
             }
             .confirmationDialog("Discard unsaved results?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard", role: .destructive) {
@@ -140,8 +147,8 @@ public struct ConvertView: View {
                 videoPickerDropZone
             } else {
                 inspectorCard
-                queueControls
             }
+            queueControls
             
             // Action Button
             if viewModel.selectedVideoURL != nil {

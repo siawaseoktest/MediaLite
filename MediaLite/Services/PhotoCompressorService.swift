@@ -145,13 +145,7 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
         guard let inputType = UTType(rawTypeIdentifier as String) else {
             throw PhotoCompressionError.unsupportedFormat(rawTypeIdentifier as String)
         }
-        if imageCount > 1 && (inputType == .gif || inputType == .webP || inputType == .png) {
-            throw MediaFileImporter.Failure.animated
-        }
-        guard inputType.conforms(to: .jpeg) || inputType.conforms(to: .png) ||
-              inputType.conforms(to: .heic) || inputType.conforms(to: .heif) else {
-            throw PhotoCompressionError.unsupportedFormat(inputType.identifier)
-        }
+        try MediaFileImporter.validatePhoto(inputType, imageCount: imageCount)
         let targetUTType = settings.photoFormat.output(for: inputType)
         let targetCFType = targetUTType.identifier as CFString
 

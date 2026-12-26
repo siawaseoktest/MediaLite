@@ -16,6 +16,16 @@ enum MediaFileImporter {
         }
     }
 
+    static func validatePhoto(_ inputType: UTType, imageCount: Int) throws {
+        if imageCount > 1 && (inputType == .gif || inputType == .webP || inputType == .png) {
+            throw MediaFileImporter.Failure.animated
+        }
+        guard inputType.conforms(to: .jpeg) || inputType.conforms(to: .png) ||
+              inputType.conforms(to: .heic) || inputType.conforms(to: .heif) else {
+            throw PhotoCompressionError.unsupportedFormat(inputType.identifier)
+        }
+    }
+
     static func type(for suffix: String, photo: Bool) throws -> UTType {
         let ext = suffix.lowercased()
         guard !["webm", "mkv", "m3u8", "m3u"].contains(ext),
@@ -35,7 +45,7 @@ enum MediaFileImporter {
     }
 
     static func load(_ url: URL, photo: Bool, files: TempFileManager) async throws -> MediaItem {
-        let type = try type(for: url.pathExtension, photo: photo)
+        let type: UTType = photo ? .image : (try Self.type(for: url.pathExtension, photo: false))
         let local = files.reserve(extension: url.pathExtension)
         do {
             try copy(url, to: local)
@@ -49,9 +59,7 @@ enum MediaFileImporter {
                       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                       let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
                       let height = properties[kCGImagePropertyPixelHeight] as? CGFloat else { throw Failure.image }
-                if CGImageSourceGetCount(source) > 1 && (actual == .gif || actual == .webP) {
-                    throw Failure.animated
-                }
+                try validatePhoto(actual, imageCount: CGImageSourceGetCount(source))
                 var item = MediaItem(url: local, format: actual, originalDimensions: CGSize(width: width, height: height),
                                  byteSize: Int64(bytes), state: .queued)
                 item.originalFileName = url.lastPathComponent

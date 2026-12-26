@@ -11,6 +11,16 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
+private struct PickerPhoto: Transferable {
+    let item: MediaItem
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in
+            let item = try await MediaFileImporter.load(received.file, photo: true, files: .shared)
+            return PickerPhoto(item: item)
+        }
+    }
+}
+
 @MainActor
 public final class CompressViewModel: ObservableObject {
     // MARK: - Dependencies
@@ -24,14 +34,44 @@ public final class CompressViewModel: ObservableObject {
     // MARK: - Configuration & Selection
     @Published private(set) var isImporting = false
 
+    private var loadingTask: Task<Void, Never>?
+    private var generation = UUID()
+    @Published private(set) var importProgress = 0.0
+
+    func beginImport(_ result: Result<[URL], Error>) {
+        loadingTask?.cancel()
+        loadingTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            await self?.importFiles(result)
+        }
+    }
+
+    func cancelLoading() {
+        generation = UUID()
+        loadingTask?.cancel()
+        loadingTask = nil
+        isImporting = false
+        selectedPickerItems = []
+    }
+
     func importFiles(_ result: Result<[URL], Error>) async {
+        let session = UUID()
+        generation = session
+        importProgress = 0
         isImporting = true
-        defer { isImporting = false }
+        defer { if session == generation { isImporting = false } }
         var failures: [String] = []
         do {
-            for url in try result.get() {
+            let urls = try result.get()
+            for (index, url) in urls.enumerated() {
+                guard session == generation, !Task.isCancelled else { return }
+                importProgress = Double(index) / Double(urls.count)
                 do {
                     let item = try await MediaFileImporter.load(url, photo: true, files: tempFileManager)
+                    guard session == generation, !Task.isCancelled else {
+                        if let local = item.url { try? tempFileManager.cleanupTempFile(at: local) }
+                        return
+                    }
                     selectedItems.append(item)
                 } catch {
                     failures.append(url.lastPathComponent + " — " + error.localizedDescription)
@@ -40,6 +80,7 @@ public final class CompressViewModel: ObservableObject {
         } catch {
             failures.append(error.localizedDescription)
         }
+        guard session == generation, !Task.isCancelled else { return }
         if !failures.isEmpty {
             errorMessage = ([String(localized: "Cannot read this format")] + failures).joined(separator: "\n")
             showErrorAlert = true
@@ -51,8 +92,9 @@ public final class CompressViewModel: ObservableObject {
     @Published public var selectedPickerItems: [PhotosPickerItem] = [] {
         didSet {
             if !selectedPickerItems.isEmpty {
-                Task { [weak self] in
-                    guard let self = self else { return }
+                loadingTask?.cancel()
+                loadingTask = Task { [weak self] in
+                    guard let self = self, !Task.isCancelled else { return }
                     await self.loadSelectedPickerItems(self.selectedPickerItems)
                 }
             }
@@ -140,42 +182,38 @@ public final class CompressViewModel: ObservableObject {
         let newItems = items.filter { !processedPickerItems.contains($0) }
         guard !newItems.isEmpty else { return }
         
-        isProcessing = true
-        defer { isProcessing = false }
-        
-        for item in newItems {
-            processedPickerItems.insert(item)
+        let session = UUID()
+        generation = session
+        isImporting = true
+        importProgress = 0
+        defer {
+            if generation == session {
+                isImporting = false
+                selectedPickerItems = []
+            }
+        }
+        for (index, item) in newItems.enumerated() {
+            guard generation == session, !Task.isCancelled else { return }
+            importProgress = Double(index) / Double(newItems.count)
             do {
-                if let data = try await item.loadTransferable(type: Data.self) {
-                    let inferredFormat = ExifHelper.detectFormat(from: data)
-                    let ext = inferredFormat.preferredFilenameExtension ?? "jpg"
-                    let tempURL = tempFileManager.createTempFileURL(extension: ext)
-                    try data.write(to: tempURL, options: .atomic)
-                    
-                    var dimensions = CGSize.zero
-                    if let meta = try? ExifHelper.extractMetadata(from: data) {
-                        dimensions = meta.pixelDimensions
-                    }
-                    
-                    let mediaItem = MediaItem(
-                        url: tempURL,
-                        data: nil,
-                        format: inferredFormat,
-                        originalDimensions: dimensions,
-                        byteSize: Int64(data.count),
-                        state: .queued,
-                        thumbnailData: data.count < 500_000 ? data : nil
-                    )
-                    pickerItemMap[mediaItem.id] = item
-                    selectedItems.append(mediaItem)
+                guard let loaded = try await item.loadTransferable(type: PickerPhoto.self) else {
+                    throw MediaFileImporter.Failure.image
                 }
+                guard generation == session, !Task.isCancelled else {
+                    if let url = loaded.item.url { try? TempFileManager.shared.cleanupTempFile(at: url) }
+                    return
+                }
+                processedPickerItems.insert(item)
+                pickerItemMap[loaded.item.id] = item
+                selectedItems.append(loaded.item)
             } catch {
-                self.errorMessage = "Failed to load photo: \(error.localizedDescription)"
-                self.showErrorAlert = true
+                guard generation == session, !Task.isCancelled else { return }
+                errorMessage = error.localizedDescription
+                showErrorAlert = true
             }
         }
     }
-    
+
     public func addMediaItem(at url: URL, originalFormat: UTType? = nil, data: Data? = nil) async {
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? Int64(data?.count ?? 0)
         let format: UTType
@@ -222,6 +260,7 @@ public final class CompressViewModel: ObservableObject {
     
     public func clearSelection() {
         guard !isSaving else { return }
+        cancelLoading()
         historyIDs.removeAll()
         resultItems.removeAll()
         savedURLs.removeAll()
