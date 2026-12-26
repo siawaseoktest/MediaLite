@@ -345,3 +345,26 @@ extension CompressViewModelTests {
         XCTAssertEqual(complete.filter(\.isSavedToLibrary).count, 10)
     }
 }
+
+extension CompressViewModelTests {
+    @MainActor
+    func testDeniedAutoSaveNeverClaimsSuccess() async throws {
+        let library = PhotoLibraryService(statusProvider: { .denied })
+        let model = CompressViewModel(compressor: mockCompressor, historyStorage: historyStore,
+                                      photoLibrary: library, appSettings: AppSettings(autoSaveToLibrary: true))
+        defer { model.clearSelection() }
+        await model.addMediaItem(at: createTestFile(named: "denied.jpg", byteCount: 512), originalFormat: .jpeg)
+        model.startCompression()
+        for _ in 0..<200 where model.isProcessing || model.isSaving {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(model.isCompleted)
+        XCTAssertTrue(model.showErrorAlert)
+        XCTAssertFalse(model.isSavedToLibrary)
+        XCTAssertNil(model.saveSuccessMessage)
+        let history = try await historyStore.loadHistory()
+        XCTAssertEqual(history.first?.isSavedToLibrary, false)
+        let result = try XCTUnwrap(model.compressionResults.first)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.compressedURL.path))
+    }
+}

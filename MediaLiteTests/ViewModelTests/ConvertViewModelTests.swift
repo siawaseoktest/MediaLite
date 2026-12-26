@@ -427,3 +427,45 @@ extension ConvertViewModelTests {
         XCTAssertEqual(history.first?.isSavedToLibrary, true)
     }
 }
+
+extension ConvertViewModelTests {
+    @MainActor
+    func testQueueRequiresExplicitDiscardAndKeepsNames() async throws {
+        let first = try await SyntheticAssetGenerator.createVideo(durationSeconds: 0.5, fps: 30,
+            resolution: CGSize(width: 320, height: 240), hasAudio: false, isHDR: false)
+        defer { try? FileManager.default.removeItem(at: first) }
+        let second = tempDirectoryURL.appendingPathComponent("second.mp4")
+        try FileManager.default.copyItem(at: first, to: second)
+        let model = ConvertViewModel(videoProcessor: mockProcessor, historyStorage: historyStore,
+                                     photoLibrary: mockLibrary, appSettings: .default)
+        defer { model.resetSelection() }
+        await model.importFiles(.success([first, second]))
+        XCTAssertEqual(model.pendingVideos.count, 1)
+        XCTAssertEqual(model.sourceFileName, first.lastPathComponent)
+        model.startConversion()
+        for _ in 0..<200 where model.isConverting {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let output = try XCTUnwrap(model.conversionResult?.processedURL)
+        await model.nextVideo()
+        XCTAssertEqual(model.conversionResult?.processedURL, output)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
+        XCTAssertEqual(model.pendingVideos.count, 1)
+        await model.nextVideo(discardUnsaved: true)
+        XCTAssertEqual(model.sourceFileName, "second.mp4")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        XCTAssertTrue(model.pendingVideos.isEmpty)
+        XCTAssertFalse(model.isCompleted)
+    }
+
+    @MainActor
+    func testInvalidVideoCannotStart() async {
+        let model = ConvertViewModel(historyStorage: historyStore, photoLibrary: mockLibrary)
+        await model.importFiles(.success([createTestVideoFile()]))
+        XCTAssertTrue(model.showErrorAlert)
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertNil(model.selectedVideoURL)
+        model.startConversion()
+        XCTAssertFalse(model.isConverting)
+    }
+}

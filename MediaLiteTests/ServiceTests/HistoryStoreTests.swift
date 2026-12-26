@@ -342,3 +342,32 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertTrue(cleared.isEmpty)
     }
 }
+
+extension HistoryStoreTests {
+    func testBatchAndVideoWritesDoNotResurrectDeletedRecord() async throws {
+        let store = HistoryStorageService(storageURL: historyFileURL)
+        let old = makeSampleItem()
+        let photos = (1...12).map { makeSampleItem(fileName: "\($0).jpg") }
+        let movie = makeSampleItem(fileName: "clip.mov", mediaType: "video")
+        try await store.addItem(old)
+        async let batch: Void = store.addItems(photos)
+        async let video: Void = store.addItem(movie)
+        async let deletion: Void = store.deleteItem(id: old.id)
+        _ = try await (batch, video, deletion)
+        try await store.markSaved(ids: [old.id, movie.id])
+        let history = try await store.loadHistory()
+        XCTAssertEqual(history.count, 13)
+        XCTAssertEqual(Set(history.map(\.id)), Set((photos + [movie]).map(\.id)))
+        XCTAssertEqual(history.filter(\.isSavedToLibrary).map(\.id), [movie.id])
+    }
+
+    func testCorruptHistoryPreservedByteForByte() async throws {
+        let original = Data("truncated".utf8)
+        try original.write(to: historyFileURL)
+        let store = HistoryStorageService(storageURL: historyFileURL)
+        try await store.addItem(makeSampleItem())
+        let files = try FileManager.default.contentsOfDirectory(at: tempDirectoryURL, includingPropertiesForKeys: nil)
+        let backup = try XCTUnwrap(files.first { $0.pathExtension == "corrupt" })
+        XCTAssertEqual(try Data(contentsOf: backup), original)
+    }
+}
