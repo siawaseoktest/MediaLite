@@ -132,6 +132,17 @@ public struct ConvertView: View {
         VStack(spacing: 20) {
             if viewModel.optionCompress {
                 TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
+                if let info = viewModel.videoMetadata,
+                   let bytes = TargetSizeControl.committed(sizeDraft, current: viewModel.encoding.targetBytes),
+                   let minimum = EncodingSettings.minimumVideoBytes(seconds: info.duration, hasAudio: info.hasAudio),
+                   bytes < minimum {
+                    Label {
+                        Text("Minimum estimated size") + Text("  " + Formatters.formatBytes(minimum))
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle")
+                    }
+                    .foregroundStyle(.orange)
+                }
             }
             Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
                 ForEach(ResolutionLimit.allCases, id: \.self) { limit in

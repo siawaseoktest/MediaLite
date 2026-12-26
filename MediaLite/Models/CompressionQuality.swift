@@ -113,6 +113,13 @@ public struct EncodingSettings: Sendable {
     public var fpsLimit = 0
     public var targetBytes: Int64?
 
+    static func minimumVideoBytes(seconds: Double, hasAudio: Bool) -> Int64? {
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        let rate = 16_000.0 + (hasAudio ? 64_000 : 0)
+        let bytes = ceil(seconds * rate / (8 * 0.92))
+        return bytes < Double(Int64.max) ? Int64(bytes) : Int64.max
+    }
+
     func audioBudget(seconds: Double, hasAudio: Bool, preferred: Int) throws -> Int {
         guard let targetBytes else { return hasAudio ? preferred : 0 }
         let available = Double(targetBytes) * 8 * 0.92 / seconds

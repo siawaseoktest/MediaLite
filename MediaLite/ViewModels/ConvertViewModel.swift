@@ -52,6 +52,7 @@ public final class ConvertViewModel: ObservableObject {
 
     private var loadingTask: Task<Void, Never>?
     private var generation = UUID()
+    private var inspectionID = UUID()
     @Published private(set) var importProgress = 0.0
 
     func beginImport(_ result: Result<[URL], Error>) {
@@ -309,9 +310,18 @@ public final class ConvertViewModel: ObservableObject {
 
     public func loadVideo(from fileURL: URL) async throws {
         let session = generation
+        let inspection = UUID()
+        inspectionID = inspection
         let metadata: VideoMetadata
         if let service = videoProcessor as? VideoProcessorService {
-            metadata = try await service.inspectVideo(at: fileURL)
+            do {
+                metadata = try await service.inspectVideo(at: fileURL)
+            } catch {
+                guard session == generation, inspectionID == inspection, !Task.isCancelled else { throw CancellationError() }
+                errorMessage = error.localizedDescription
+                showErrorAlert = true
+                throw error
+            }
         } else {
             // Default metadata fallback when mock is used
             let asset = AVURLAsset(url: fileURL)
@@ -326,7 +336,7 @@ public final class ConvertViewModel: ObservableObject {
             )
         }
         
-        guard session == generation, !Task.isCancelled else { throw CancellationError() }
+        guard session == generation, inspectionID == inspection, !Task.isCancelled else { throw CancellationError() }
         selectedVideoURL = fileURL
         sourceFileName = fileURL.lastPathComponent
         sourceFileSize = Int64((try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
@@ -343,7 +353,7 @@ public final class ConvertViewModel: ObservableObject {
     // MARK: - Conversion
     
     public func startConversion() {
-        guard let sourceURL = selectedVideoURL, !isConverting, !isSaving, !isCompleted, !isLoadingVideo, !isImporting else { return }
+        guard let sourceURL = selectedVideoURL, videoMetadata != nil, !isConverting, !isSaving, !isCompleted, !isLoadingVideo, !isImporting else { return }
         var options = encoding
         if !optionCompress || selectedMode == .improveCompatibility { options.targetBytes = nil }
         options.toneMapHDR = optionToneMapping || !canKeepHDR

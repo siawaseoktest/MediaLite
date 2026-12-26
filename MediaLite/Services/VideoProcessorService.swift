@@ -194,6 +194,10 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
         }
 
         let naturalSize = try await videoTrack.load(.naturalSize)
+        guard naturalSize.width.isFinite, naturalSize.height.isFinite,
+              naturalSize.width >= 2, naturalSize.height >= 2 else {
+            throw VideoProcessingError.corruptVideo("Invalid video dimensions")
+        }
         let preferredTransform = try await videoTrack.load(.preferredTransform)
         let isHDR = await Self.isHDRVideo(track: videoTrack)
 

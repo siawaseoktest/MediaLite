@@ -158,6 +158,7 @@ extension EncodingTests {
 
     func testAdaptiveAudioAndImpossibleTargets() throws {
         var settings = EncodingSettings()
+        XCTAssertEqual(EncodingSettings.minimumVideoBytes(seconds: 600, hasAudio: true), 6_521_740)
         settings.targetBytes = 5_000_000
         XCTAssertThrowsError(try settings.audioBudget(seconds: 600, hasAudio: true, preferred: 192_000))
         XCTAssertEqual(try settings.audioBudget(seconds: 600, hasAudio: false, preferred: 192_000), 0)
