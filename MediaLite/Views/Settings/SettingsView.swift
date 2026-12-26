@@ -114,11 +114,6 @@ public struct SettingsView: View {
                 }
                 .accessibilityIdentifier("settings_toggle_metadata")
             
-            Toggle("Prompt Before Deleting Original", isOn: $viewModel.settings.deleteOriginalPrompt)
-                .onChange(of: viewModel.settings.deleteOriginalPrompt) { _, _ in
-                    viewModel.updateSettings()
-                }
-                .accessibilityIdentifier("settings_toggle_delete_prompt")
         }
     }
     

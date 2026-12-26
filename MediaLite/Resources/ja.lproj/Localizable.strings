@@ -190,3 +190,4 @@
 "Discard" = "破棄";
 "Retry failed photos" = "失敗した写真を再圧縮";
 "Saving…" = "保存中…";
+"Include GPS location" = "GPS位置情報を含める";

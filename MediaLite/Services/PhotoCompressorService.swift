@@ -216,7 +216,7 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             // 10. Prepare base output metadata dictionary
             // Keep essential metadata (EXIF/TIFF date, camera info) while avoiding redundant profile bloat
             var baseProperties: [CFString: Any] = [:]
-            if settings.keepMetadata {
+            if settings.keepMetadata && settings.keepLocation {
                 baseProperties[kCGImagePropertyGPSDictionary] = sourceProperties[kCGImagePropertyGPSDictionary]
             }
             if settings.keepMetadata, let tiff = sourceProperties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
@@ -278,24 +278,30 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             if targetUTType == .png {
                 _ = try encode(nil)
             } else if settings.targetBytes != nil {
-                try QualitySearch.run { try encode($0) }
-            } else {
-                for attempt in 0...3 {
-                    if try encode(max(0.35, strength.lossyQuality - CGFloat(attempt) * 0.15)) { break }
+                // At each resolution, measure the floor once before searching upwards.
+                guard try encode(strength.minimumQuality) else { return }
+                let enough = { Double(finalCompressedSize) >= Double(limit) * 0.98 }
+                if !enough() {
+                    try QualitySearch.run(minimum: strength.minimumQuality, closeEnough: enough) { try encode($0) }
                 }
+            } else if try !encode(strength.lossyQuality) {
+                _ = try encode(strength.minimumQuality)
             }
         }
 
         var edge = maxPixelSize
-        while true {
+        let minimumEdge = min(256, edge)
+        for attempt in 0..<6 {
             try autoreleasepool { try encodeSize(edge) }
-            guard settings.targetBytes != nil, finalCompressedSize > limit, edge > 64 else { break }
-            edge = max(64, edge * 2 / 3)
+            guard settings.targetBytes != nil, finalCompressedSize > limit, edge > minimumEdge else { break }
+            let ratio = sqrt(Double(max(1, limit)) / Double(finalCompressedSize))
+            edge = attempt == 4 ? minimumEdge : max(minimumEdge, Int(Double(edge) * min(0.9, ratio * 0.95)))
         }
 
         // An unchanged original is safe only when no requested transformation would be lost.
-        if finalCompressedSize > originalSize, settings.targetBytes == nil,
-           settings.keepMetadata, settings.photoFormat == .automatic, targetUTType == inputType,
+        if finalCompressedSize >= originalSize, originalSize <= limit,
+           settings.keepMetadata, (settings.keepLocation || sourceProperties[kCGImagePropertyGPSDictionary] == nil),
+           settings.photoFormat == .automatic, targetUTType == inputType,
            imageCount == 1, size == CGSize(width: origWidth, height: origHeight),
            (sourceProperties[kCGImagePropertyOrientation] as? Int ?? 1) == 1 {
             try fileManager.removeItem(at: destinationURL)

@@ -76,13 +76,23 @@ public struct CompressView: View {
                 Text("JPEG (compatible)").tag(EncodingSettings.PhotoFormat.jpeg)
                 Text("PNG (lossless)").tag(EncodingSettings.PhotoFormat.png)
             }
-            Toggle("Keep EXIF and GPS", isOn: $viewModel.encoding.keepMetadata)
+            Toggle("Preserve EXIF & Metadata", isOn: Binding(
+                get: { viewModel.encoding.keepMetadata },
+                set: {
+                    viewModel.metadataCustomized = true
+                    viewModel.encoding.keepMetadata = $0
+                    if !$0 { viewModel.encoding.keepLocation = false }
+                }
+            ))
+            if viewModel.encoding.keepMetadata {
+                Toggle("Include GPS location", isOn: $viewModel.encoding.keepLocation)
+            }
             if viewModel.encoding.photoFormat == .png || viewModel.selectedItems.contains(where: {
                 viewModel.encoding.photoFormat.output(for: $0.format) == .png
             }) {
                 Text("PNG photos may be much larger").foregroundStyle(.orange)
             }
-            if viewModel.encoding.targetBytes == nil && viewModel.encoding.photoFormat != .png {
+            if viewModel.encoding.photoFormat != .png {
                 qualitySelectorSection
             }
             

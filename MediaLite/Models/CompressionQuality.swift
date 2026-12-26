@@ -112,6 +112,7 @@ public struct EncodingSettings: Sendable {
 
     public var photoFormat: PhotoFormat = .automatic
     public var keepMetadata = true
+    public var keepLocation = true
     public enum Codec: Sendable, Hashable { case automatic, h264, hevc }
     public var codec: Codec = .automatic
     public var fpsLimit = 0
@@ -128,13 +129,14 @@ public struct EncodingSettings: Sendable {
 }
 
 enum QualitySearch {
-    static func run(_ fits: (CGFloat) throws -> Bool) rethrows {
-        var low: CGFloat = 0
+    static func run(minimum: CGFloat = 0, closeEnough: () -> Bool = { false }, _ fits: (CGFloat) throws -> Bool) rethrows {
+        var low = minimum
         var high: CGFloat = 1
         for _ in 0..<6 {
             let quality = (low + high) / 2
             if try fits(quality) {
                 low = quality
+                if closeEnough() { break }
             } else {
                 high = quality
             }
@@ -143,6 +145,14 @@ enum QualitySearch {
 }
 
 extension CompressionStrength {
+    var minimumQuality: CGFloat {
+        switch self {
+        case .low: return 0.80
+        case .medium: return 0.60
+        case .high: return 0.40
+        }
+    }
+
     var audioRate: Int {
         switch self {
         case .low: return 192_000

@@ -125,6 +125,7 @@ public final class CompressViewModel: ObservableObject {
     private var activeTask: Task<Void, Never>? = nil
     private var processedPickerItems: Set<PhotosPickerItem> = []
     private var pickerItemMap: [UUID: PhotosPickerItem] = [:]
+    var metadataCustomized = false
     public var hasUserCustomizedQuality: Bool = false
     
     // MARK: - Initialization
@@ -142,11 +143,15 @@ public final class CompressViewModel: ObservableObject {
         self.settingsOverride = appSettings
         let appSettings = appSettings ?? .load()
         self.selectedQuality = appSettings.defaultCompressionStrength
-        self.encoding.keepMetadata = false
+        self.encoding.keepMetadata = appSettings.preserveMetadata
+        self.encoding.keepLocation = false
     }
     
     /// Synchronizes quality with current settings if no active batch and not explicitly overridden.
     public func syncWithDefaultSettingsIfIdle() {
+        if !metadataCustomized && !isProcessing && !isCompleted {
+            encoding.keepMetadata = (settingsOverride ?? .load()).preserveMetadata
+        }
         guard !hasUserCustomizedQuality && !isProcessing && !isCompleted && selectedItems.isEmpty else { return }
         let currentSettings = AppSettings.load()
         self.selectedQuality = currentSettings.defaultCompressionStrength
@@ -261,6 +266,9 @@ public final class CompressViewModel: ObservableObject {
     public func clearSelection() {
         guard !isSaving else { return }
         cancelLoading()
+        metadataCustomized = false
+        encoding.keepMetadata = (settingsOverride ?? .load()).preserveMetadata
+        encoding.keepLocation = false
         historyIDs.removeAll()
         resultItems.removeAll()
         savedURLs.removeAll()
