@@ -166,28 +166,6 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
         let size = settings.resolution.size(for: CGSize(width: origWidth, height: origHeight))
         let maxPixelSize = Int(max(size.width, size.height))
 
-        // 8. Generate scaled thumbnail with orientation transform applied
-        // Applying transform normalizes pixel layout upright, avoiding double-rotation.
-        let thumbnailOptions: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
-            kCGImageSourceShouldCache: false,
-            kCGImageSourceShouldCacheImmediately: true
-        ]
-
-        guard let thumbnailImage = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, thumbnailOptions as CFDictionary) else {
-            throw PhotoCompressionError.corruptImage("Failed to create scaled thumbnail image")
-        }
-
-        let finalWidth = thumbnailImage.width
-        let finalHeight = thumbnailImage.height
-        guard finalWidth > 0 && finalHeight > 0 else {
-            throw PhotoCompressionError.corruptImage("Generated thumbnail has invalid dimensions")
-        }
-
-        try Task.checkCancellation()
-
         // 9. Prepare destination directory & cleanup pre-existing file
         let destinationFolder = destinationURL.deletingLastPathComponent()
         do {
@@ -209,93 +187,110 @@ public final class PhotoCompressorService: PhotoCompressorProtocol, @unchecked S
             }
         }
 
-        // 10. Prepare base output metadata dictionary
-        // Keep essential metadata (EXIF/TIFF date, camera info) while avoiding redundant profile bloat
-        var baseProperties: [CFString: Any] = [:]
-        if let tiff = sourceProperties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
-            var cleanTIFF = tiff
-            cleanTIFF[kCGImagePropertyTIFFOrientation] = CGImagePropertyOrientation.up.rawValue
-            cleanTIFF[kCGImagePropertyPixelWidth] = finalWidth
-            cleanTIFF[kCGImagePropertyPixelHeight] = finalHeight
-            baseProperties[kCGImagePropertyTIFFDictionary] = cleanTIFF
-        }
-        if let exif = sourceProperties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
-            var cleanExif = exif
-            cleanExif[kCGImagePropertyExifPixelXDimension] = finalWidth
-            cleanExif[kCGImagePropertyExifPixelYDimension] = finalHeight
-            baseProperties[kCGImagePropertyExifDictionary] = cleanExif
-        }
+        let candidate = destinationFolder.appendingPathComponent(UUID().uuidString)
+        defer { try? fileManager.removeItem(at: candidate) }
+        var finalCompressedSize = Int64.max
+        let limit = settings.targetBytes ?? originalSize
 
-        baseProperties[kCGImagePropertyPixelWidth] = finalWidth
-        baseProperties[kCGImagePropertyPixelHeight] = finalHeight
-        baseProperties[kCGImagePropertyOrientation] = CGImagePropertyOrientation.up.rawValue
+        func encodeSize(_ maxPixelSize: Int) throws {
+            try Task.checkCancellation()
+            // 8. Generate scaled thumbnail with orientation transform applied
+            // Applying transform normalizes pixel layout upright, avoiding double-rotation.
+            let thumbnailOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                kCGImageSourceShouldCache: false,
+                kCGImageSourceShouldCacheImmediately: true
+            ]
 
-        // 11. Encode image with adaptive compression quality to guarantee size reduction
-        var currentQuality = (targetUTType == .jpeg || targetUTType == .heic) ? strength.lossyQuality : nil
-        var finalCompressedSize: Int64 = 0
-        let maxQualityRetries = 3
-
-        for attempt in 0...maxQualityRetries {
-            if fileManager.fileExists(atPath: destinationURL.path) {
-                try? fileManager.removeItem(at: destinationURL)
+            guard let thumbnailImage = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, thumbnailOptions as CFDictionary) else {
+                throw PhotoCompressionError.corruptImage("Failed to create scaled thumbnail image")
             }
 
-            guard let destination = CGImageDestinationCreateWithURL(destinationURL as CFURL, targetCFType, 1, nil) else {
-                throw PhotoCompressionError.destinationCreationFailed(destinationURL)
+            let finalWidth = thumbnailImage.width
+            let finalHeight = thumbnailImage.height
+            guard finalWidth > 0 && finalHeight > 0 else {
+                throw PhotoCompressionError.corruptImage("Generated thumbnail has invalid dimensions")
             }
 
-            var outputProperties = baseProperties
-            if let q = currentQuality {
-                outputProperties[kCGImageDestinationLossyCompressionQuality] = q
+            try Task.checkCancellation()
+
+            // 10. Prepare base output metadata dictionary
+            // Keep essential metadata (EXIF/TIFF date, camera info) while avoiding redundant profile bloat
+            var baseProperties: [CFString: Any] = [:]
+            if let tiff = sourceProperties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+                var cleanTIFF = tiff
+                cleanTIFF[kCGImagePropertyTIFFOrientation] = CGImagePropertyOrientation.up.rawValue
+                cleanTIFF[kCGImagePropertyPixelWidth] = finalWidth
+                cleanTIFF[kCGImagePropertyPixelHeight] = finalHeight
+                baseProperties[kCGImagePropertyTIFFDictionary] = cleanTIFF
+            }
+            if let exif = sourceProperties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+                var cleanExif = exif
+                cleanExif[kCGImagePropertyExifPixelXDimension] = finalWidth
+                cleanExif[kCGImagePropertyExifPixelYDimension] = finalHeight
+                baseProperties[kCGImagePropertyExifDictionary] = cleanExif
             }
 
-            CGImageDestinationAddImage(destination, thumbnailImage, outputProperties as CFDictionary)
-            guard CGImageDestinationFinalize(destination) else {
-                throw PhotoCompressionError.compressionFailed("Failed to finalize image destination at \(destinationURL.path)")
-            }
+            baseProperties[kCGImagePropertyPixelWidth] = finalWidth
+            baseProperties[kCGImagePropertyPixelHeight] = finalHeight
+            baseProperties[kCGImagePropertyOrientation] = CGImagePropertyOrientation.up.rawValue
 
-            guard let compressedAttributes = try? fileManager.attributesOfItem(atPath: destinationURL.path),
-                  let writtenSize = (compressedAttributes[.size] as? NSNumber)?.int64Value,
-                  writtenSize > 0 else {
-                throw PhotoCompressionError.compressionFailed("Output file is missing or 0 bytes")
-            }
-
-            finalCompressedSize = writtenSize
-
-            // Check if compressed file genuinely achieved size reduction
-            if writtenSize < originalSize {
-                break
-            }
-
-            // If file size increased or stayed same, adjust quality for lossy formats and retry
-            if let q = currentQuality, attempt < maxQualityRetries {
-                // Adaptive backoff: reduce quality moderately to absorb container overhead
-                currentQuality = max(0.35, q - 0.15)
-            } else if targetUTType == .png && attempt == 0 {
-                // For PNG, try stripping optional metadata dictionaries if size increased
-                baseProperties.removeValue(forKey: kCGImagePropertyTIFFDictionary)
-                baseProperties.removeValue(forKey: kCGImagePropertyExifDictionary)
-            } else {
-                // If still not smaller after retries, user benefit protection:
-                // If source and destination format match and orientation is already upright,
-                // keep original file so user never suffers a size penalty
-                let origOrientation = (sourceProperties[kCGImagePropertyOrientation] as? NSNumber)?.uint32Value ?? 1
-                let sourceExt = sourceURL.pathExtension.lowercased()
-                let matchesFormat = (targetUTType.preferredFilenameExtension?.lowercased() == sourceExt)
-                    || (targetUTType == .jpeg && (sourceExt == "jpg" || sourceExt == "jpeg"))
-                    || (targetUTType == .heic && sourceExt == "heic")
-                    || (targetUTType == .png && sourceExt == "png")
-
-                if matchesFormat && origOrientation == 1 && size == CGSize(width: origWidth, height: origHeight) {
-                    try? fileManager.removeItem(at: destinationURL)
-                    try? fileManager.copyItem(at: sourceURL, to: destinationURL)
-                    if let copiedAttrs = try? fileManager.attributesOfItem(atPath: destinationURL.path),
-                       let copiedSize = (copiedAttrs[.size] as? NSNumber)?.int64Value {
-                        finalCompressedSize = copiedSize
-                    }
+            func encode(_ quality: CGFloat?) throws -> Bool {
+                try Task.checkCancellation()
+                if fileManager.fileExists(atPath: candidate.path) {
+                    try? fileManager.removeItem(at: candidate)
                 }
-                break
+
+                guard let destination = CGImageDestinationCreateWithURL(candidate as CFURL, targetCFType, 1, nil) else {
+                    throw PhotoCompressionError.destinationCreationFailed(candidate)
+                }
+
+                var outputProperties = baseProperties
+                if let q = quality {
+                    outputProperties[kCGImageDestinationLossyCompressionQuality] = q
+                }
+
+                CGImageDestinationAddImage(destination, thumbnailImage, outputProperties as CFDictionary)
+                guard CGImageDestinationFinalize(destination) else {
+                    throw PhotoCompressionError.compressionFailed("Failed to finalize image destination at \(candidate.path)")
+                }
+
+                guard let compressedAttributes = try? fileManager.attributesOfItem(atPath: candidate.path),
+                      let writtenSize = (compressedAttributes[.size] as? NSNumber)?.int64Value,
+                      writtenSize > 0 else {
+                    throw PhotoCompressionError.compressionFailed("Output file is missing or 0 bytes")
+                }
+
+                let fits = writtenSize <= limit
+                // Keep the highest passing quality, or the smallest miss across resolutions.
+                if fits || writtenSize < finalCompressedSize {
+                    if fileManager.fileExists(atPath: destinationURL.path) {
+                        try fileManager.removeItem(at: destinationURL)
+                    }
+                    try fileManager.moveItem(at: candidate, to: destinationURL)
+                    finalCompressedSize = writtenSize
+                }
+                return fits
             }
+
+            if targetUTType == .png {
+                _ = try encode(nil)
+            } else if settings.targetBytes != nil {
+                try QualitySearch.run { try encode($0) }
+            } else {
+                for attempt in 0...3 {
+                    if try encode(max(0.35, strength.lossyQuality - CGFloat(attempt) * 0.15)) { break }
+                }
+            }
+        }
+
+        var edge = maxPixelSize
+        while true {
+            try autoreleasepool { try encodeSize(edge) }
+            guard settings.targetBytes != nil, finalCompressedSize > limit, edge > 64 else { break }
+            edge = max(64, edge * 2 / 3)
         }
 
         compressionSucceeded = true

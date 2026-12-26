@@ -113,6 +113,7 @@ public struct ConvertView: View {
     
     private var configurationView: some View {
         VStack(spacing: 20) {
+            TargetSizeControl(bytes: $viewModel.encoding.targetBytes)
             Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
                 ForEach(ResolutionLimit.allCases, id: \.self) { limit in
                     Text(limit.label).tag(limit)
@@ -419,6 +420,10 @@ public struct ConvertView: View {
     private var resultsView: some View {
         VStack(spacing: 20) {
             if let result = viewModel.conversionResult {
+                if let limit = viewModel.encoding.targetBytes, result.processedSize > limit {
+                    Label("Target size missed", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
                 ShareLink(item: result.processedURL) { Label("Export files", systemImage: "square.and.arrow.up") }
             }
             // Video Player

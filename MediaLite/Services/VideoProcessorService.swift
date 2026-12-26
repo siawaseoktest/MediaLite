@@ -432,6 +432,10 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             }
         }
 
+        if let budget = settings.videoBudget(seconds: durationSeconds, audio: hasAudio ? 128_000 : 0) {
+            targetBitrate = min(budget, targetBitrate)
+        }
+
         // 7. Configure AVAssetWriter
         guard let writer = try? AVAssetWriter(outputURL: destinationURL, fileType: outputFileType) else {
             throw VideoProcessingError.destinationCreationFailed(destinationURL)

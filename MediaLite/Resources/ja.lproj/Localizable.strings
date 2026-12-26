@@ -154,3 +154,7 @@
 "Animated images are unsupported" = "アニメーション画像は未対応です";
 
 "Cannot read this format" = "この形式は読み込めません";
+
+"Target size per file" = "目標サイズ（ファイルごと）";
+
+"Target size missed" = "目標サイズを超えました";

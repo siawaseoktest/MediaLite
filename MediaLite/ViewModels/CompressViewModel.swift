@@ -312,7 +312,7 @@ public final class CompressViewModel: ObservableObject {
             
             if !Task.isCancelled {
                 self.overallProgress = 1.0
-                self.isCompleted = true
+                self.isCompleted = !self.compressionResults.isEmpty
                 if self.appSettings.autoSaveToLibrary {
                     self.isSavedToLibrary = true
                 }

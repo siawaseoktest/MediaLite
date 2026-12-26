@@ -154,3 +154,7 @@
 "Animated images are unsupported" = "Animated images are unsupported";
 
 "Cannot read this format" = "Cannot read this format";
+
+"Target size per file" = "Target size per file";
+
+"Target size missed" = "Target size missed";

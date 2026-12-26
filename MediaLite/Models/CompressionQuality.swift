@@ -94,6 +94,29 @@ public enum ResolutionLimit: Int, CaseIterable, Sendable {
 }
 
 public struct EncodingSettings: Sendable {
+    public var targetBytes: Int64?
+
+    func videoBudget(seconds: Double, audio: Int) -> Int? {
+        guard let targetBytes, seconds.isFinite, seconds > 0 else { return nil }
+        let available = Double(targetBytes) * 8 * 0.92 / seconds - Double(audio)
+        return Int(min(1_000_000_000, max(16_000, available)))
+    }
+
     public var resolution: ResolutionLimit = .original
     public init() {}
+}
+
+enum QualitySearch {
+    static func run(_ fits: (CGFloat) throws -> Bool) rethrows {
+        var low: CGFloat = 0
+        var high: CGFloat = 1
+        for _ in 0..<6 {
+            let quality = (low + high) / 2
+            if try fits(quality) {
+                low = quality
+            } else {
+                high = quality
+            }
+        }
+    }
 }

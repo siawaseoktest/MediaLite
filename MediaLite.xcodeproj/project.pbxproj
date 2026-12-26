@@ -51,6 +51,7 @@
 		A10000012900002900000001 /* PhotoLibraryServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002900000001 /* PhotoLibraryServiceTests.swift */; };
 		A10000012900002A00000001 /* PrivacyEnforcementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002A00000001 /* PrivacyEnforcementTests.swift */; };
 		A10000012900002B00000001 /* LiquidGlassCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002B00000001 /* LiquidGlassCard.swift */; };
+		F92000012900002B00000001 /* TargetSizeControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = F92000022900002B00000001 /* TargetSizeControl.swift */; };
 		A10000012900002C00000001 /* SavingsBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002C00000001 /* SavingsBadge.swift */; };
 		A10000012900002D00000001 /* StatMetricView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002D00000001 /* StatMetricView.swift */; };
 		A10000012900002E00000001 /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002E00000001 /* HomeViewModel.swift */; };
@@ -132,6 +133,7 @@
 		A10000022900002900000001 /* PhotoLibraryServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryServiceTests.swift; sourceTree = "<group>"; };
 		A10000022900002A00000001 /* PrivacyEnforcementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyEnforcementTests.swift; sourceTree = "<group>"; };
 		A10000022900002B00000001 /* LiquidGlassCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassCard.swift; sourceTree = "<group>"; };
+		F92000022900002B00000001 /* TargetSizeControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TargetSizeControl.swift; sourceTree = "<group>"; };
 		A10000022900002C00000001 /* SavingsBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavingsBadge.swift; sourceTree = "<group>"; };
 		A10000022900002D00000001 /* StatMetricView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatMetricView.swift; sourceTree = "<group>"; };
 		A10000022900002E00000001 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
@@ -406,6 +408,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000022900002B00000001 /* LiquidGlassCard.swift */,
+				F92000022900002B00000001 /* TargetSizeControl.swift */,
 				A10000022900002C00000001 /* SavingsBadge.swift */,
 				A10000022900002D00000001 /* StatMetricView.swift */,
 			);
@@ -599,6 +602,7 @@
 				A10000012900002600000001 /* PhotoLibraryService.swift in Sources */,
 				A10000012900002200000001 /* ExifHelper.swift in Sources */,
 				A10000012900002B00000001 /* LiquidGlassCard.swift in Sources */,
+				F92000012900002B00000001 /* TargetSizeControl.swift in Sources */,
 				A10000012900002C00000001 /* SavingsBadge.swift in Sources */,
 				A10000012900002D00000001 /* StatMetricView.swift in Sources */,
 				A10000012900002E00000001 /* HomeViewModel.swift in Sources */,

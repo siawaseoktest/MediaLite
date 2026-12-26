@@ -59,6 +59,7 @@ public struct CompressView: View {
     
     private var configurationView: some View {
         VStack(spacing: 20) {
+            TargetSizeControl(bytes: $viewModel.encoding.targetBytes)
             Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
                 ForEach(ResolutionLimit.allCases, id: \.self) { limit in
                     Text(limit.label).tag(limit)
@@ -285,7 +286,7 @@ public struct CompressView: View {
     private var resultsView: some View {
         VStack(spacing: 20) {
             if !viewModel.compressionResults.isEmpty {
-                ShareLink(items: viewModel.compressionResults.map(\.compressedURL)) { Label("Export files", systemImage: "square.and.arrow.up") }
+                ShareLink(items: viewModel.compressionResults.map(\.compressedURL), preview: { SharePreview($0.lastPathComponent) }) { Label("Export files", systemImage: "square.and.arrow.up") }
             }
             // Savings Hero Card
             VStack(alignment: .leading, spacing: 14) {
@@ -391,6 +392,10 @@ public struct CompressView: View {
                     .foregroundStyle(DesignSystem.Colors.primaryText)
                     .lineLimit(1)
                 
+                if let limit = viewModel.encoding.targetBytes, result.compressedSize > limit {
+                    Label("Target size missed", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
                 Text("\(Formatters.formatBytes(result.originalSize)) → \(Formatters.formatBytes(result.compressedSize))")
                     .font(DesignSystem.Fonts.caption)
                     .foregroundStyle(DesignSystem.Colors.secondaryText)

@@ -22,3 +22,35 @@ extension EncodingTests {
         }
     }
 }
+
+extension EncodingTests {
+    func testTargetBudgetAndSearch() {
+        var settings = EncodingSettings()
+        settings.targetBytes = 1_000_000
+        XCTAssertEqual(settings.videoBudget(seconds: 10, audio: 128_000), 608_000)
+        XCTAssertEqual(settings.videoBudget(seconds: 10, audio: 0), 736_000)
+        var attempts: [CGFloat] = []
+        QualitySearch.run { quality in
+            attempts.append(quality)
+            return quality <= 0.7
+        }
+        XCTAssertEqual(attempts.count, 6)
+        XCTAssertEqual(attempts.last ?? 0, 0.7, accuracy: 0.016)
+    }
+
+    func testTargetPhoto() async throws {
+        let source = try SyntheticAssetGenerator.createJPEG(width: 1200, height: 900)
+        let output = TempFileManager.shared.createTempFileURL(extension: "jpg")
+        defer {
+            try? FileManager.default.removeItem(at: source)
+            try? FileManager.default.removeItem(at: output)
+        }
+        var settings = EncodingSettings()
+        settings.targetBytes = 20_000
+        let result = try await PhotoCompressorService(settings: settings).compressPhoto(
+            at: source, strength: .medium, destinationURL: output
+        )
+        XCTAssertGreaterThan(result.compressedSize, 0)
+        XCTAssertLessThanOrEqual(result.compressedSize, 20_000)
+    }
+}
