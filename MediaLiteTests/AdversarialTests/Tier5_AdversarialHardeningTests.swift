@@ -1604,10 +1604,16 @@ final class Tier5_ViewModelAndUIStateAdversarialTests: XCTestCase {
         await viewModel.saveAllToLibrary()
 
         XCTAssertEqual(mockPhotoLibrary.saveImageCallCount, 3, "All results must be attempted for export")
-        XCTAssertTrue(viewModel.isSavedToLibrary, "isSavedToLibrary must be true if at least 1 image succeeded")
+        XCTAssertFalse(viewModel.isSavedToLibrary, "Partial success must leave retry enabled")
         XCTAssertTrue(viewModel.showErrorAlert, "showErrorAlert must be raised for the failed save")
         XCTAssertNotNil(viewModel.errorMessage)
-        XCTAssertEqual(viewModel.saveSuccessMessage, "Saved 2 photos to Photo Library")
+        XCTAssertNil(viewModel.saveSuccessMessage)
+        XCTAssertEqual(viewModel.savedURLs, [d1, d3])
+        XCTAssertTrue(viewModel.errorMessage?.contains(d2.lastPathComponent) == true)
+        await viewModel.saveAllToLibrary()
+        XCTAssertEqual(mockPhotoLibrary.saveImageCallCount, 4)
+        XCTAssertTrue(viewModel.isSavedToLibrary)
+        XCTAssertEqual(viewModel.savedURLs, [d1, d2, d3])
     }
 
     /// Verifies CompressViewModel handles total Photo Library save failure.
