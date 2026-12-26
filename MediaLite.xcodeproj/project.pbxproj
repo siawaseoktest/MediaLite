@@ -40,6 +40,7 @@
 		A10000012900001F00000001 /* SocialMediaSharingWorkflowE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900001F00000001 /* SocialMediaSharingWorkflowE2ETests.swift */; };
 		A10000012900002000000001 /* DeviceStorageCleanupWorkflowE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002000000001 /* DeviceStorageCleanupWorkflowE2ETests.swift */; };
 		A10000012900002100000001 /* PhotoCompressorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002100000001 /* PhotoCompressorService.swift */; };
+		F91000012900002100000001 /* MediaFileImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F91000022900002100000001 /* MediaFileImporter.swift */; };
 		A10000012900002400000001 /* VideoProcessorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002400000001 /* VideoProcessorService.swift */; };
 		A10000012900002500000001 /* HistoryStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002500000001 /* HistoryStorageService.swift */; };
 		A10000012900002600000001 /* PhotoLibraryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900002600000001 /* PhotoLibraryService.swift */; };
@@ -120,6 +121,7 @@
 		A10000022900001F00000001 /* SocialMediaSharingWorkflowE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialMediaSharingWorkflowE2ETests.swift; sourceTree = "<group>"; };
 		A10000022900002000000001 /* DeviceStorageCleanupWorkflowE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceStorageCleanupWorkflowE2ETests.swift; sourceTree = "<group>"; };
 		A10000022900002100000001 /* PhotoCompressorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCompressorService.swift; sourceTree = "<group>"; };
+		F91000022900002100000001 /* MediaFileImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaFileImporter.swift; sourceTree = "<group>"; };
 		A10000022900002400000001 /* VideoProcessorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoProcessorService.swift; sourceTree = "<group>"; };
 		A10000022900002500000001 /* HistoryStorageService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStorageService.swift; sourceTree = "<group>"; };
 		A10000022900002600000001 /* PhotoLibraryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryService.swift; sourceTree = "<group>"; };
@@ -222,6 +224,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000022900002100000001 /* PhotoCompressorService.swift */,
+				F91000022900002100000001 /* MediaFileImporter.swift */,
 				A10000022900002400000001 /* VideoProcessorService.swift */,
 				A10000022900002500000001 /* HistoryStorageService.swift */,
 				A10000022900002600000001 /* PhotoLibraryService.swift */,
@@ -590,6 +593,7 @@
 				A10000012900000A00000001 /* TempFileManager.swift in Sources */,
 				A10000012900000B00000001 /* DesignSystem.swift in Sources */,
 				A10000012900002100000001 /* PhotoCompressorService.swift in Sources */,
+				F91000012900002100000001 /* MediaFileImporter.swift in Sources */,
 				A10000012900002400000001 /* VideoProcessorService.swift in Sources */,
 				A10000012900002500000001 /* HistoryStorageService.swift in Sources */,
 				A10000012900002600000001 /* PhotoLibraryService.swift in Sources */,

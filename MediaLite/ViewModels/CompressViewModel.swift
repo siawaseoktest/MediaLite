@@ -21,6 +21,30 @@ public final class CompressViewModel: ObservableObject {
     private let appSettings: AppSettings
     
     // MARK: - Configuration & Selection
+    @Published private(set) var isImporting = false
+
+    func importFiles(_ result: Result<[URL], Error>) async {
+        isImporting = true
+        defer { isImporting = false }
+        var failures: [String] = []
+        do {
+            for url in try result.get() {
+                do {
+                    let item = try await MediaFileImporter.load(url, photo: true, files: tempFileManager)
+                    selectedItems.append(item)
+                } catch {
+                    failures.append(url.lastPathComponent + " — " + error.localizedDescription)
+                }
+            }
+        } catch {
+            failures.append(error.localizedDescription)
+        }
+        if !failures.isEmpty {
+            errorMessage = ([String(localized: "Cannot read this format")] + failures).joined(separator: "\n")
+            showErrorAlert = true
+        }
+    }
+
     @Published public var encoding = EncodingSettings()
     @Published public var selectedQuality: CompressionStrength
     @Published public var selectedPickerItems: [PhotosPickerItem] = [] {

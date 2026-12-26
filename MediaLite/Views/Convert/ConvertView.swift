@@ -8,11 +8,13 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 import PhotosUI
 import AVKit
 
 @MainActor
 public struct ConvertView: View {
+    @State private var importing = false
     @StateObject public var viewModel: ConvertViewModel
     
     public init(viewModel: ConvertViewModel? = nil) {
@@ -31,7 +33,8 @@ public struct ConvertView: View {
                         convertingView
                     } else {
                         // Configuration & Selection State
-                        configurationView
+                        configurationView.disabled(viewModel.isImporting)
+                        if viewModel.isImporting { ProgressView() }
                     }
                 }
                 .padding(.horizontal, DesignSystem.Metrics.paddingMedium)
@@ -40,6 +43,9 @@ public struct ConvertView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Color.clear.frame(height: 60)
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+                Task { await viewModel.importFiles(result) }
             }
             .navigationTitle("Videos")
             .alert("Error", isPresented: $viewModel.showErrorAlert) {
@@ -120,9 +126,11 @@ public struct ConvertView: View {
             
             // Video Selection Drop Zone or Video Metadata Inspector Card
             if viewModel.selectedVideoURL == nil {
+                Button("Add from Files") { importing = true }
                 videoPickerDropZone
             } else {
                 inspectorCard
+                queueControls
             }
             
             // Action Button
@@ -148,6 +156,16 @@ public struct ConvertView: View {
     
     // MARK: - Inspector Card
     
+    @ViewBuilder private var queueControls: some View {
+        if !viewModel.pendingVideos.isEmpty {
+            Button {
+                Task { await viewModel.nextVideo() }
+            } label: {
+                Text("Next video") + Text(" (\(viewModel.pendingVideos.count))")
+            }
+        }
+    }
+
     private var inspectorCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -400,6 +418,9 @@ public struct ConvertView: View {
     
     private var resultsView: some View {
         VStack(spacing: 20) {
+            if let result = viewModel.conversionResult {
+                ShareLink(item: result.processedURL) { Label("Export files", systemImage: "square.and.arrow.up") }
+            }
             // Video Player
             if let player = viewModel.avPlayer {
                 VideoPlayer(player: player)
@@ -470,6 +491,7 @@ public struct ConvertView: View {
                 .disabled(viewModel.isSavedToLibrary)
                 .accessibilityIdentifier("button_save_video")
                 
+                queueControls
                 Button("Convert Another Video") {
                     viewModel.resetSelection()
                 }

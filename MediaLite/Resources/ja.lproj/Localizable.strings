@@ -138,3 +138,19 @@
 "Resolution limit" = "解像度の上限（長辺）";
 
 "Original resolution" = "元のまま";
+
+"Add from Files" = "ファイルから追加";
+
+"Export files" = "共有・ファイルに保存";
+
+"Next video" = "次の動画へ";
+
+"Unsupported file type" = "未対応形式です";
+
+"Unreadable image" = "画像データを読み取れません";
+
+"No decodable video track" = "再生可能な映像トラックがありません";
+
+"Animated images are unsupported" = "アニメーション画像は未対応です";
+
+"Cannot read this format" = "この形式は読み込めません";

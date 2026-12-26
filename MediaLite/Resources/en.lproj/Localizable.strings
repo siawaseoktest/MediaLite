@@ -138,3 +138,19 @@
 "Resolution limit" = "Resolution limit";
 
 "Original resolution" = "Original resolution";
+
+"Add from Files" = "Add from Files";
+
+"Export files" = "Export files";
+
+"Next video" = "Next video";
+
+"Unsupported file type" = "Unsupported file type";
+
+"Unreadable image" = "Unreadable image";
+
+"No decodable video track" = "No decodable video track";
+
+"Animated images are unsupported" = "Animated images are unsupported";
+
+"Cannot read this format" = "Cannot read this format";

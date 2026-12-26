@@ -48,6 +48,35 @@ public final class ConvertViewModel: ObservableObject {
     private let appSettings: AppSettings
     
     // MARK: - Selection & Inspection
+    @Published private(set) var pendingVideos: [MediaItem] = []
+    @Published private(set) var isImporting = false
+
+    func importFiles(_ result: Result<[URL], Error>) async {
+        isImporting = true
+        defer { isImporting = false }
+        var failures: [String] = []
+        do {
+            for url in try result.get() {
+                do {
+                    let item = try await MediaFileImporter.load(url, photo: false, files: tempFileManager)
+                    if selectedVideoURL == nil, let local = item.url {
+                        try await loadVideo(from: local)
+                    } else {
+                        pendingVideos.append(item)
+                    }
+                } catch {
+                    failures.append(url.lastPathComponent + " — " + error.localizedDescription)
+                }
+            }
+        } catch {
+            failures.append(error.localizedDescription)
+        }
+        if !failures.isEmpty {
+            errorMessage = ([String(localized: "Cannot read this format")] + failures).joined(separator: "\n")
+            showErrorAlert = true
+        }
+    }
+
     @Published public var encoding = EncodingSettings()
     @Published public var selectedPickerItem: PhotosPickerItem? = nil {
         didSet {
@@ -369,7 +398,28 @@ public final class ConvertViewModel: ObservableObject {
         }
     }
     
+    func nextVideo() async {
+        guard !pendingVideos.isEmpty else { return }
+        let next = pendingVideos.removeFirst()
+        let rest = pendingVideos
+        pendingVideos = []
+        resetSelection()
+        pendingVideos = rest
+        if let url = next.url {
+            do {
+                try await loadVideo(from: url)
+            } catch {
+                errorMessage = error.localizedDescription
+                showErrorAlert = true
+            }
+        }
+    }
+
     public func resetSelection() {
+        for item in pendingVideos {
+            if let url = item.url { try? tempFileManager.cleanupTempFile(at: url) }
+        }
+        pendingVideos = []
         cancelConversion()
         if let url = selectedVideoURL {
             try? tempFileManager.cleanupTempFile(at: url)

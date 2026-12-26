@@ -8,10 +8,12 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 import PhotosUI
 
 @MainActor
 public struct CompressView: View {
+    @State private var importing = false
     @StateObject public var viewModel: CompressViewModel
     
     public init(viewModel: CompressViewModel? = nil) {
@@ -30,12 +32,16 @@ public struct CompressView: View {
                         processingView
                     } else {
                         // Configuration & Selection State
-                        configurationView
+                        configurationView.disabled(viewModel.isImporting)
+                        if viewModel.isImporting { ProgressView() }
                     }
                 }
                 .padding(.horizontal, DesignSystem.Metrics.paddingMedium)
                 .padding(.top, DesignSystem.Metrics.paddingSmall)
                 .padding(.bottom, DesignSystem.Metrics.paddingLarge)
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+                Task { await viewModel.importFiles(result) }
             }
             .navigationTitle("Photos")
             .alert("Error", isPresented: $viewModel.showErrorAlert) {
@@ -61,6 +67,7 @@ public struct CompressView: View {
             // Quality Selector
             qualitySelectorSection
             
+            Button("Add from Files") { importing = true }
             // Photo Picker Drop Zone
             if viewModel.selectedItems.isEmpty {
                 photoPickerDropZone
@@ -277,6 +284,9 @@ public struct CompressView: View {
     
     private var resultsView: some View {
         VStack(spacing: 20) {
+            if !viewModel.compressionResults.isEmpty {
+                ShareLink(items: viewModel.compressionResults.map(\.compressedURL)) { Label("Export files", systemImage: "square.and.arrow.up") }
+            }
             // Savings Hero Card
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
