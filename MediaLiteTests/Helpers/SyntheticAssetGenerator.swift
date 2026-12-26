@@ -460,9 +460,6 @@ public enum SyntheticAssetGenerator {
 
         var compressionProps: [String: Any] = [:]
         if isHDR {
-            compressionProps[AVVideoColorPrimariesKey] = AVVideoColorPrimaries_ITU_R_2020
-            compressionProps[AVVideoTransferFunctionKey] = AVVideoTransferFunction_ITU_R_2100_HLG
-            compressionProps[AVVideoYCbCrMatrixKey] = AVVideoYCbCrMatrix_ITU_R_2020
             #if canImport(VideoToolbox)
             compressionProps[AVVideoProfileLevelKey] = kVTProfileLevel_HEVC_Main10_AutoLevel
             #endif
@@ -473,13 +470,20 @@ public enum SyntheticAssetGenerator {
             compressionProps[AVVideoAverageBitRateKey] = max(1_000_000, videoWidth * videoHeight * 3)
         }
 
-        let videoSettings: [String: Any] = [
+        var videoSettings: [String: Any] = [
             AVVideoCodecKey: isHDR ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
             AVVideoWidthKey: videoWidth,
             AVVideoHeightKey: videoHeight,
             AVVideoCompressionPropertiesKey: compressionProps
         ]
 
+        if isHDR {
+            videoSettings[AVVideoColorPropertiesKey] = [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020
+            ]
+        }
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         videoInput.expectsMediaDataInRealTime = false
         videoInput.transform = transform
