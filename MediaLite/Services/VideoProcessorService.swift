@@ -533,6 +533,7 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             let errorMsg = writer.error?.localizedDescription ?? "Failed to start writing"
             throw VideoProcessingError.exportFailed(errorMsg)
         }
+        defer { if writer.status == .writing { writer.cancelWriting() } }
         writer.startSession(atSourceTime: .zero)
 
         // 8. Configure AVAssetReader
@@ -590,101 +591,16 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             throw VideoProcessingError.corruptVideo(reader.error?.localizedDescription ?? "Reader failed to start")
         }
 
+        defer { if reader.status == .reading { reader.cancelReading() } }
+
         // 9. Transfer video & audio samples in an interleaved fashion to prevent muxer backpressure deadlocks
         continuation?.yield(VideoProcessingProgress(fractionCompleted: 0.35, description: "Encoding media streams"))
 
-        var lastFrameSlot: Double?
-        var videoFinished = false
-        var audioFinished = (audioInput == nil || readerAudioOutput == nil)
-        var lastReportedFraction = 0.35
-
-        while !videoFinished || !audioFinished {
-            if Task.isCancelled {
-                reader.cancelReading()
-                writer.cancelWriting()
-                try? FileManager.default.removeItem(at: destinationURL)
-                throw CancellationError()
-            }
-
-            var madeProgress = false
-
-            // Process video frame if writer input is ready
-            if !videoFinished && videoInput.isReadyForMoreMediaData {
-                if let sampleBuffer = readerVideoOutput.copyNextSampleBuffer() {
-                    // Keep one sample per output interval, retaining source timestamps for audio sync.
-                    let seconds = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-                    let slot = floor(seconds * Double(settings.fpsLimit) + 0.000001)
-                    if settings.fpsLimit == 0 || slot != lastFrameSlot {
-                        guard videoInput.append(sampleBuffer) else {
-                            throw VideoProcessingError.transcodeFailed(writer.error?.localizedDescription ?? "Video append failed")
-                        }
-                        lastFrameSlot = slot
-                    }
-                    madeProgress = true
-
-                    let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-                    let currentSec = CMTimeGetSeconds(pts)
-                    if currentSec > 0 && durationSeconds > 0 {
-                        let progress = 0.35 + 0.40 * min(1.0, currentSec / durationSeconds)
-                        if progress - lastReportedFraction >= 0.10 {
-                            lastReportedFraction = progress
-                            continuation?.yield(VideoProcessingProgress(fractionCompleted: progress, description: "Encoding video stream"))
-                        }
-                    }
-                } else {
-                    videoInput.markAsFinished()
-                    videoFinished = true
-                    madeProgress = true
-                }
-            }
-
-            // Process audio frame if writer input is ready
-            if !audioFinished, let aInput = audioInput, let rOutput = readerAudioOutput, aInput.isReadyForMoreMediaData {
-                if let audioBuffer = rOutput.copyNextSampleBuffer() {
-                    guard aInput.append(audioBuffer) else {
-                        throw VideoProcessingError.transcodeFailed(writer.error?.localizedDescription ?? "Audio append failed")
-                    }
-                    madeProgress = true
-
-                    let pts = CMSampleBufferGetPresentationTimeStamp(audioBuffer)
-                    let currentSec = CMTimeGetSeconds(pts)
-                    if currentSec > 0 && durationSeconds > 0 {
-                        let progress = 0.75 + 0.15 * min(1.0, currentSec / durationSeconds)
-                        if progress - lastReportedFraction >= 0.10 {
-                            lastReportedFraction = progress
-                            continuation?.yield(VideoProcessingProgress(fractionCompleted: progress, description: "Encoding audio stream"))
-                        }
-                    }
-                } else {
-                    aInput.markAsFinished()
-                    audioFinished = true
-                    madeProgress = true
-                }
-            }
-
-            if reader.status == .failed {
-                writer.cancelWriting()
-                try? FileManager.default.removeItem(at: destinationURL)
-                throw VideoProcessingError.corruptVideo(reader.error?.localizedDescription ?? "Reader failed during video processing")
-            }
-
-            if writer.status == .failed || writer.status == .cancelled {
-                writer.cancelWriting()
-                try? FileManager.default.removeItem(at: destinationURL)
-                throw VideoProcessingError.exportFailed(writer.error?.localizedDescription ?? "Writer failed during processing")
-            }
-
-            if !madeProgress {
-                try await Task.sleep(nanoseconds: 2_000_000)
-            }
-        }
-
-        if Task.isCancelled {
-            reader.cancelReading()
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: destinationURL)
-            throw CancellationError()
-        }
+        let transfer = SampleTransfer(reader: reader, writer: writer, duration: durationSeconds,
+                                      fpsLimit: settings.fpsLimit, progress: continuation)
+        try await transfer.run(video: videoInput, videoOutput: readerVideoOutput,
+                               audio: audioInput, audioOutput: readerAudioOutput)
+        try Task.checkCancellation()
 
         // 11. Finalize writer
         continuation?.yield(VideoProcessingProgress(fractionCompleted: 0.92, description: "Finalizing container"))
@@ -725,5 +641,104 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             duration: output.duration,
             displaySize: output.displaySize
         )
+    }
+}
+
+// All mutable state, including completion and cancellation, is confined to queue.
+private final class SampleTransfer: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "MediaLite.samples")
+    private let reader: AVAssetReader
+    private let writer: AVAssetWriter
+    private let duration: Double
+    private let fpsLimit: Int
+    private let progress: AsyncStream<VideoProcessingProgress>.Continuation?
+    private var completion: CheckedContinuation<Void, Error>?
+    private var cancelled = false
+    private var videoDone = false
+    private var audioDone = false
+    private var videoTime = 0.0
+    private var audioTime = 0.0
+    private var lastFraction = 0.35
+    private var lastSlot: Double?
+    private var statusObservation: NSKeyValueObservation?
+
+    init(reader: AVAssetReader, writer: AVAssetWriter, duration: Double, fpsLimit: Int,
+         progress: AsyncStream<VideoProcessingProgress>.Continuation?) {
+        self.reader = reader
+        self.writer = writer
+        self.duration = duration
+        self.fpsLimit = fpsLimit
+        self.progress = progress
+    }
+
+    func run(video: AVAssetWriterInput, videoOutput: AVAssetReaderOutput,
+             audio: AVAssetWriterInput?, audioOutput: AVAssetReaderOutput?) async throws {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                queue.async {
+                    self.completion = continuation
+                    guard !self.cancelled else { return self.finish(.failure(CancellationError())) }
+                    self.statusObservation = self.writer.observe(\.status, options: [.initial, .new]) { [weak self] writer, _ in
+                        if writer.status == .failed || writer.status == .cancelled {
+                            self?.queue.async { [weak self] in self?.fail() }
+                        }
+                    }
+                    self.audioDone = audio == nil
+                    self.start(video, output: videoOutput, isVideo: true)
+                    if let audio, let audioOutput {
+                        self.start(audio, output: audioOutput, isVideo: false)
+                    }
+                }
+            }
+        } onCancel: {
+            self.queue.async {
+                self.cancelled = true
+                self.finish(.failure(CancellationError()))
+            }
+        }
+    }
+
+    private func start(_ input: AVAssetWriterInput, output: AVAssetReaderOutput, isVideo: Bool) {
+        input.requestMediaDataWhenReady(on: queue) { [weak self, weak input] in
+            guard let self, let input else { return }
+            while self.completion != nil && input.isReadyForMoreMediaData {
+                if isVideo ? self.videoDone : self.audioDone { return }
+                guard let sample = output.copyNextSampleBuffer() else {
+                    guard self.reader.status != .failed else { return self.fail() }
+                    input.markAsFinished()
+                    if isVideo { self.videoDone = true } else { self.audioDone = true }
+                    if self.videoDone && self.audioDone { self.finish(.success(())) }
+                    return
+                }
+                let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+                if isVideo && self.fpsLimit > 0 {
+                    let slot = floor(time * Double(self.fpsLimit) + 0.000001)
+                    if slot == self.lastSlot { continue }
+                    self.lastSlot = slot
+                }
+                guard input.append(sample) else { return self.fail() }
+                if isVideo { self.videoTime = time } else { self.audioTime = time }
+                let elapsed = min(self.videoDone ? self.duration : self.videoTime,
+                                  self.audioDone ? self.duration : self.audioTime)
+                let fraction = 0.35 + 0.55 * min(1, elapsed / self.duration)
+                if fraction >= self.lastFraction + 0.01 {
+                    self.lastFraction = fraction
+                    self.progress?.yield(VideoProcessingProgress(fractionCompleted: fraction,
+                                                                  description: "Encoding media streams"))
+                }
+            }
+        }
+    }
+
+    private func fail() {
+        let reason = writer.error?.localizedDescription ?? reader.error?.localizedDescription ?? "Sample transfer failed"
+        finish(.failure(VideoProcessingError.transcodeFailed(reason)))
+    }
+
+    private func finish(_ result: Result<Void, Error>) {
+        guard let continuation = completion else { return }
+        completion = nil
+        statusObservation = nil
+        continuation.resume(with: result)
     }
 }
