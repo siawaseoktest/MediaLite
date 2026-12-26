@@ -132,6 +132,13 @@ public enum Formatters {
         }
     }
     
+    static func localizedSavings(originalSize: Int64, compressedSize: Int64) -> String {
+        let delta = originalSize - compressedSize
+        guard delta != 0 else { return String(localized: "No size change") }
+        let format = delta > 0 ? String(localized: "Saved %@ (-%.1f%%)") : String(localized: "Increased by %@ (+%.1f%%)")
+        return String(format: format, formatBytes(abs(delta)), Double(abs(delta)) * 100 / Double(max(originalSize, 1)))
+    }
+
     // MARK: - Date Formatting
     
     private static let relativeDateFormatter: RelativeDateTimeFormatter = {

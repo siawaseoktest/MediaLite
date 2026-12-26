@@ -16,6 +16,7 @@ import AVKit
 public struct ConvertView: View {
     @State private var advance = false
     @State private var confirmDiscard = false
+    @State private var sizeDraft: String?
     @State private var importing = false
     @StateObject public var viewModel: ConvertViewModel
     
@@ -129,7 +130,7 @@ public struct ConvertView: View {
     
     private var configurationView: some View {
         VStack(spacing: 20) {
-            TargetSizeControl(bytes: $viewModel.encoding.targetBytes)
+            TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
             Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
                 ForEach(ResolutionLimit.allCases, id: \.self) { limit in
                     Text(limit.label).tag(limit)
@@ -153,6 +154,8 @@ public struct ConvertView: View {
             // Action Button
             if viewModel.selectedVideoURL != nil {
                 Button {
+                    viewModel.encoding.targetBytes = TargetSizeControl.committed(sizeDraft, current: viewModel.encoding.targetBytes)
+                    sizeDraft = nil
                     viewModel.startConversion()
                 } label: {
                     HStack {
@@ -380,7 +383,7 @@ public struct ConvertView: View {
                     
                     Divider().opacity(0.3)
                     
-                    Text(Formatters.formatSavingsSummary(
+                    Text(Formatters.localizedSavings(
                         originalSize: result.originalSize,
                         compressedSize: result.processedSize
                     ))

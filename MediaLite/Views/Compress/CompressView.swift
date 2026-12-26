@@ -15,6 +15,7 @@ import ImageIO
 @MainActor
 public struct CompressView: View {
     @State private var confirmDiscard = false
+    @State private var sizeDraft: String?
     @State private var importing = false
     @StateObject public var viewModel: CompressViewModel
     
@@ -65,7 +66,7 @@ public struct CompressView: View {
     
     private var configurationView: some View {
         VStack(spacing: 20) {
-            TargetSizeControl(bytes: $viewModel.encoding.targetBytes)
+            TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
             Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
                 ForEach(ResolutionLimit.allCases, id: \.self) { limit in
                     Text(limit.label).tag(limit)
@@ -108,6 +109,8 @@ public struct CompressView: View {
             // Compress Action Button
             if !viewModel.selectedItems.isEmpty {
                 Button {
+                    viewModel.encoding.targetBytes = TargetSizeControl.committed(sizeDraft, current: viewModel.encoding.targetBytes)
+                    sizeDraft = nil
                     viewModel.startCompression()
                 } label: {
                     HStack {
@@ -342,7 +345,7 @@ public struct CompressView: View {
                 
                 Divider().opacity(0.3)
                 
-                Text(Formatters.formatTotalSavingsSummary(
+                Text(Formatters.localizedSavings(
                     originalSize: viewModel.totalOriginalSize,
                     compressedSize: viewModel.totalCompressedSize
                 ))

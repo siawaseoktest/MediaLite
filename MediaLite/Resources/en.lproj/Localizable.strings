@@ -191,3 +191,7 @@
 "Retry failed photos" = "Retry failed photos";
 "Saving…" = "Saving…";
 "Include GPS location" = "Include GPS location";
+"Only unused temporary files will be removed." = "Only unused temporary files will be removed.";
+"Saved %@ (-%.1f%%)" = "Saved %@ (-%.1f%%)";
+"Increased by %@ (+%.1f%%)" = "Increased by %@ (+%.1f%%)";
+"Long edge %d px" = "Long edge %d px";

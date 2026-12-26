@@ -2,24 +2,40 @@ import SwiftUI
 
 struct TargetSizeControl: View {
     @Binding var bytes: Int64?
-    @State private var megabytes = 5.0
+    @Binding var draft: String?
+    @FocusState private var editing: Bool
+
+    static func committed(_ draft: String?, current: Int64?) -> Int64? {
+        guard current != nil, let draft,
+              let value = try? Double(draft, format: .number), value.isFinite else { return current }
+        return Int64((min(100_000, max(0.001, value)) * 1_000_000).rounded())
+    }
 
     var body: some View {
         Toggle("Target size per file", isOn: Binding(
             get: { bytes != nil },
-            set: { bytes = $0 ? Int64(megabytes * 1_000_000) : nil }
+            set: {
+                draft = nil
+                bytes = $0 ? 5_000_000 : nil
+            }
         ))
-        if bytes != nil {
+        if let current = bytes {
             HStack {
-                TextField("MB", value: $megabytes, format: .number)
-                    .keyboardType(.decimalPad)
-                    .textFieldStyle(.roundedBorder)
-                    .onChange(of: megabytes) { _, value in
-                        guard bytes != nil else { return }
-                        megabytes = min(100_000, max(0.001, value))
-                        bytes = Int64(megabytes * 1_000_000)
+                TextField("MB", text: Binding(
+                    get: { draft ?? (Double(current) / 1_000_000).formatted(.number.precision(.fractionLength(0...6))) },
+                    set: { draft = $0 }
+                ))
+                .keyboardType(.decimalPad)
+                .textFieldStyle(.roundedBorder)
+                .focused($editing)
+                .onChange(of: editing) { _, focused in
+                    if !focused {
+                        bytes = Self.committed(draft, current: bytes)
+                        draft = nil
                     }
+                }
                 Text("MB")
+                if editing { Button("Done") { editing = false } }
             }
         }
     }

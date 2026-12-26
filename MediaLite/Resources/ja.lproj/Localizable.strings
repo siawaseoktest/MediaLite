@@ -191,3 +191,7 @@
 "Retry failed photos" = "失敗した写真を再圧縮";
 "Saving…" = "保存中…";
 "Include GPS location" = "GPS位置情報を含める";
+"Only unused temporary files will be removed." = "使用中のファイルを除き、一時ファイルを削除します。";
+"Saved %@ (-%.1f%%)" = "%@ 削減 (-%.1f%%)";
+"Increased by %@ (+%.1f%%)" = "%@ 増加 (+%.1f%%)";
+"Long edge %d px" = "長辺 %d px";

@@ -52,7 +52,7 @@ public struct SettingsView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes all sandboxed temporary processing files. Completed exports saved to your Photo Library will remain safe.")
+                Text("Only unused temporary files will be removed.")
             }
             .confirmationDialog(
                 "Reset All Preferences",
