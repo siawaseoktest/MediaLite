@@ -75,6 +75,7 @@
 		A10000012900009300000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000022900009300000001 /* InfoPlist.strings */; };
 		F93000032900000100000001 /* AetherFFmpegBuild in Frameworks */ = {isa = PBXBuildFile; productRef = F93000022900000100000001 /* AetherFFmpegBuild */; };
 		F93100012900002400000001 /* FFmpegVideoTranscoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93100022900002400000001 /* FFmpegVideoTranscoder.swift */; };
+		F93200012900002700000001 /* FFmpegTranscoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93200022900002700000001 /* FFmpegTranscoderTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -160,6 +161,7 @@
 		A10000022900009400000001 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A10000022900009500000001 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		F93100022900002400000001 /* FFmpegVideoTranscoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegVideoTranscoder.swift; sourceTree = "<group>"; };
+		F93200022900002700000001 /* FFmpegTranscoderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegTranscoderTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -300,6 +302,7 @@
 				A10000022900001000000001 /* TempFileManagerTests.swift */,
 				A10000022900002300000001 /* PhotoCompressorServiceTests.swift */,
 				A10000022900002700000001 /* VideoProcessorServiceTests.swift */,
+				F93200022900002700000001 /* FFmpegTranscoderTests.swift */,
 				A10000022900002800000001 /* HistoryStoreTests.swift */,
 				A10000022900002900000001 /* PhotoLibraryServiceTests.swift */,
 			);
@@ -665,6 +668,7 @@
 				A10000012900003C00000001 /* SettingsViewModelTests.swift in Sources */,
 				A10000012900003D00000001 /* TabNavigationAndAccessibilityTests.swift in Sources */,
 				A10000012900003E00000001 /* Tier5_AdversarialHardeningTests.swift in Sources */,
+							F93200012900002700000001 /* FFmpegTranscoderTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -32,7 +32,8 @@ MediaLiteは、すべてのメディア処理（写真圧縮、動画圧縮、�
 - **ExifHelper厳密分離**: 単一JPEGとステレオMPO（Multi-Picture Format）をMagic Bytesおよび画像数で高精度に識別。
 
 ### 2. 動画圧縮・形式変換 (Video Compression & Transcoding)
-- **対応形式**: MOV / MP4 / HEVC (H.265) / H.264 (AVC)
+- **対応形式**: MOV / MP4 / HEVC (H.265) / H.264 (AVC) / WebM (VP8・VP9・AV1 + Opus・Vorbis) / MKV
+- **WebM / MKV変換**: ファイルアプリから取り込んだWebM/MKVを、解像度上限・目標容量・HEVC/H.264・FPS上限などの既存設定でMP4/MOVへ変換できます。デコードにはFFmpegBuild-SPM（FFmpeg 8.1 + dav1d、LGPL-2.1、ネットワーク機能なし）を同梱しています。字幕トラックは対象外で、音声は主トラックのみ変換します。HDRのWebM/MKVは、容量縮小モードで元の解像度とHEVCを選んだ場合にHLG/PQを保持し、それ以外はSDR（Rec. 709）へ色変換します（トーンカーブによる圧縮は行わないため、明部はクリップされます）。
 - **3つの処理モード**:
   1. **容量縮小**: 解像度とビットレートを最適化してサイズを削減。
   2. **互換性向上**: 画質を優先して標準MP4 (H.264 / AAC) に変換します。圧縮強度と目標容量は適用せず、ファイルが大きくなる場合があります。
