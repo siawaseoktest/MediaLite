@@ -127,6 +127,12 @@ jobs:
             echo "SwiftLint not pre-installed, skipping lint step."
           fi
 
+      - name: Resolve Swift Packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project MediaLite.xcodeproj \
+            -scheme MediaLite
+
       - name: Run Tests on iOS Simulator
         run: |
           echo "=== Available iOS Simulators ==="
