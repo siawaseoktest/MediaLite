@@ -19,6 +19,13 @@ private final class MockPhotoCompressor: PhotoCompressorProtocol, @unchecked Sen
     var failingSource: URL?
     var compressedSizeMultiplier: Double = 0.5
     private(set) var compressedCallCount: Int = 0
+    private(set) var lastSettings: EncodingSettings?
+    private(set) var lastStrength: CompressionStrength?
+
+    func configured(with settings: EncodingSettings) -> any PhotoCompressorProtocol {
+        lastSettings = settings
+        return self
+    }
 
     func compressPhoto(
         at sourceURL: URL,
@@ -26,6 +33,7 @@ private final class MockPhotoCompressor: PhotoCompressorProtocol, @unchecked Sen
         destinationURL: URL
     ) async throws -> PhotoCompressionResult {
         compressedCallCount += 1
+        lastStrength = strength
         if shouldFail || sourceURL == failingSource {
             throw PhotoCompressionError.compressionFailed("Mock failure triggered")
         }
@@ -418,5 +426,77 @@ extension CompressViewModelTests {
         XCTAssertEqual(history.first?.isSavedToLibrary, false)
         let result = try XCTUnwrap(model.compressionResults.first)
         XCTAssertTrue(FileManager.default.fileExists(atPath: result.compressedURL.path))
+    }
+
+    @MainActor
+    func testGoalSelectionAndCompatibilityModeUsesHighQualityJPEG() async throws {
+        let model = CompressViewModel(
+            compressor: mockCompressor,
+            historyStorage: historyStore,
+            photoLibrary: mockLibrary,
+            tempFileManager: TempFileManager(baseDirectory: tempDirectoryURL),
+            appSettings: AppSettings(defaultCompressionStrength: .high, autoSaveToLibrary: false)
+        )
+        defer { model.clearSelection() }
+
+        XCTAssertEqual(model.processingGoal, .compress)
+        XCTAssertEqual(model.effectivePhotoFormat, .automatic)
+        XCTAssertEqual(model.effectiveResolution, .fullHD)
+        XCTAssertEqual(model.effectiveCompressionStrength, .high)
+
+        model.applyGoal(.compatibility)
+        XCTAssertEqual(model.processingGoal, .compatibility)
+        XCTAssertEqual(model.effectivePhotoFormat, .jpeg)
+        XCTAssertEqual(model.effectiveResolution, .original)
+        XCTAssertEqual(model.effectiveCompressionStrength, .low)
+
+        let source = createTestFile(named: "compat.heic", byteCount: 20_000)
+        await model.addMediaItem(at: source, originalFormat: .heic)
+        model.startCompression()
+        for _ in 0..<200 where model.isProcessing {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        XCTAssertTrue(model.isCompleted)
+        XCTAssertEqual(mockCompressor.lastSettings?.photoFormat, .jpeg)
+        XCTAssertEqual(mockCompressor.lastSettings?.resolution, .original)
+        XCTAssertEqual(mockCompressor.lastStrength, .low)
+
+        model.applyGoal(.compress)
+        XCTAssertEqual(model.effectivePhotoFormat, .automatic)
+        XCTAssertEqual(model.effectiveCompressionStrength, .high)
+    }
+
+    @MainActor
+    func testManualAdvancedSettingsOverridePresetDefaults() {
+        let model = CompressViewModel(
+            compressor: mockCompressor,
+            historyStorage: historyStore,
+            photoLibrary: mockLibrary,
+            appSettings: AppSettings(defaultCompressionStrength: .high, preserveMetadata: true)
+        )
+
+        XCTAssertEqual(model.effectiveResolution, .fullHD)
+
+        model.setManualResolution(.hd)
+        XCTAssertTrue(model.hasUserCustomizedResolution)
+        XCTAssertEqual(model.effectiveResolution, .hd)
+
+        model.setManualResolution(nil)
+        XCTAssertFalse(model.hasUserCustomizedResolution)
+        XCTAssertEqual(model.effectiveResolution, .fullHD)
+
+        model.applyGoal(.compatibility)
+        XCTAssertEqual(model.effectivePhotoFormat, .jpeg)
+        model.setManualPhotoFormat(.heic)
+        XCTAssertEqual(model.effectivePhotoFormat, .heic)
+
+        model.encoding.targetBytes = 2_000_000
+        model.encoding.keepMetadata = false
+        model.encoding.keepLocation = false
+        let resolved = model.effectiveEncoding()
+        XCTAssertEqual(resolved.targetBytes, 2_000_000)
+        XCTAssertFalse(resolved.keepMetadata)
+        XCTAssertFalse(resolved.keepLocation)
     }
 }

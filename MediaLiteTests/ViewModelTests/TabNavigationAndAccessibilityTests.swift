@@ -289,6 +289,19 @@ final class TabNavigationAndAccessibilityTests: XCTestCase {
         XCTAssertTrue(jaContent.contains("\"CONVERSION COMPLETE\" = \"変換完了\";"))
         XCTAssertTrue(jaContent.contains("\"Clear All History\" = \"すべての履歴を消去\";"))
         XCTAssertTrue(jaContent.contains("\"100% On-Device Processing\" = \"完全オンデバイス処理\";"))
+
+        // Verify Simplified Goal, 3-Tier Preset, Advanced Settings, and Picker Labels
+        XCTAssertTrue(jaContent.contains("\"Reduce File Size\" = \"容量を軽くする\";"))
+        XCTAssertTrue(jaContent.contains("\"Play Anywhere\" = \"どこでも見れる形式にする\";"))
+        XCTAssertTrue(jaContent.contains("\"High Quality (Light)\" = \"高画質（軽め）\";"))
+        XCTAssertTrue(jaContent.contains("\"Standard (Recommended)\" = \"標準（おすすめ）\";"))
+        XCTAssertTrue(jaContent.contains("\"Ultra Light (Compact)\" = \"超軽量（ガッツリ）\";"))
+        XCTAssertTrue(jaContent.contains("\"Advanced Settings\" = \"詳細設定\";"))
+        XCTAssertTrue(jaContent.contains("\"Keep Date & Location\" = \"撮影日時・位置情報を残す\";"))
+        XCTAssertTrue(jaContent.contains("\"Select from Photo Library\" = \"写真（カメラロール）から選択\";"))
+        XCTAssertTrue(jaContent.contains("\"Long edge 1920 px (Full HD / Standard)\" = \"長辺 1920 px（フルHD・標準）\";"))
+        XCTAssertTrue(jaContent.contains("\"Long edge 1280 px (SNS / LINE)\" = \"長辺 1280 px（SNS・LINE向け）\";"))
+        XCTAssertTrue(jaContent.contains("AAC 128 kbps"))
     }
 
     func testAppLanguageEnumerationAndDisplayNames() {

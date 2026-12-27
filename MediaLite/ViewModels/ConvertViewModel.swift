@@ -135,10 +135,53 @@ public final class ConvertViewModel: ObservableObject {
     // MARK: - Configuration
     @Published public var selectedMode: VideoProcessingMode
     @Published public var selectedStrength: CompressionStrength
+    @Published public var hasUserCustomizedResolution: Bool = false
     @Published public var optionCompress: Bool = true
     @Published public var optionUniversalMP4: Bool = true
     @Published public var optionToneMapping: Bool = true
     public var hasUserCustomizedMode: Bool = false
+
+    /// High-level two-option user goal synced with `selectedMode`.
+    public var processingGoal: ProcessingGoal {
+        get {
+            selectedMode == .improveCompatibility ? .compatibility : .compress
+        }
+        set {
+            applyGoal(newValue)
+        }
+    }
+
+    /// Switches between size reduction and universal MP4 compatibility goals.
+    public func applyGoal(_ goal: ProcessingGoal) {
+        switch goal {
+        case .compress:
+            applyModeSelection(.reduceSize)
+        case .compatibility:
+            applyModeSelection(.improveCompatibility)
+        }
+    }
+
+    /// Sets a manual resolution limit (`nil` restores automatic preset-based resolution).
+    public func setManualResolution(_ resolution: ResolutionLimit?) {
+        if let resolution {
+            hasUserCustomizedResolution = true
+            encoding.resolution = resolution
+        } else {
+            hasUserCustomizedResolution = false
+            encoding.resolution = .original
+        }
+    }
+
+    /// Resolves the effective resolution considering manual override vs. preset auto-sizing.
+    public var effectiveResolution: ResolutionLimit {
+        if hasUserCustomizedResolution || encoding.resolution != .original {
+            return encoding.resolution
+        }
+        guard processingGoal == .compress else {
+            return .original
+        }
+        return selectedStrength.recommendedVideoResolution
+    }
     
     /// Returns true if a video is currently selected and contains HDR content.
     public var isHDRVideo: Bool {
@@ -146,7 +189,7 @@ public final class ConvertViewModel: ObservableObject {
     }
     
     var canKeepHDR: Bool {
-        selectedMode == .reduceSize && encoding.codec != .h264 && encoding.resolution == .original
+        selectedMode == .reduceSize && encoding.codec != .h264 && effectiveResolution == .original
     }
 
     // MARK: - Live Progress
@@ -355,6 +398,7 @@ public final class ConvertViewModel: ObservableObject {
     public func startConversion() {
         guard let sourceURL = selectedVideoURL, videoMetadata != nil, !isConverting, !isSaving, !isCompleted, !isLoadingVideo, !isImporting else { return }
         var options = encoding
+        options.resolution = effectiveResolution
         if !optionCompress || selectedMode == .improveCompatibility { options.targetBytes = nil }
         options.toneMapHDR = optionToneMapping || !canKeepHDR
         if let info = videoMetadata {

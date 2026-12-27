@@ -150,8 +150,28 @@ final class AppSettingsTests: XCTestCase {
         for strength in CompressionStrength.allCases {
             XCTAssertFalse(strength.displayName.isEmpty)
             XCTAssertFalse(strength.localizedDescription.isEmpty)
+            XCTAssertFalse(strength.videoLocalizedDescription.isEmpty)
+            XCTAssertTrue(strength.videoLocalizedDescription.contains("AAC"))
             XCTAssertFalse(strength.iconName.isEmpty)
         }
+
+        XCTAssertEqual(CompressionStrength.low.recommendedVideoResolution, .original)
+        XCTAssertEqual(CompressionStrength.medium.recommendedVideoResolution, .fullHD)
+        XCTAssertEqual(CompressionStrength.high.recommendedVideoResolution, .hd)
+
+        XCTAssertEqual(ProcessingGoal.allCases, [.compress, .compatibility])
+        for goal in ProcessingGoal.allCases {
+            XCTAssertFalse(goal.title.isEmpty)
+            XCTAssertFalse(goal.subtitle.isEmpty)
+            XCTAssertFalse(goal.iconName.isEmpty)
+        }
+
+        for limit in ResolutionLimit.allCases {
+            XCTAssertFalse(limit.labelKey.isEmpty)
+            XCTAssertFalse(limit.label.isEmpty)
+        }
+        XCTAssertTrue(ResolutionLimit.fullHD.labelKey.contains("1920"))
+        XCTAssertTrue(ResolutionLimit.hd.labelKey.contains("1280"))
     }
     
     func testVideoProcessingModeProperties() {

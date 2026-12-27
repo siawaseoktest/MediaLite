@@ -102,7 +102,7 @@
 "Video Mode" = "動画モード";
 "Photo & Video Preferences" = "写真・動画の設定";
 "Auto-Save to Photo Library" = "写真ライブラリへ自動保存";
-"Preserve EXIF & Metadata" = "EXIF・メタデータを保持";
+"Preserve EXIF & Metadata" = "撮影日時・位置情報を残す";
 "Prompt Before Deleting Original" = "元ファイル削除前に確認";
 "Temporary Storage & Cache" = "一時ストレージとキャッシュ";
 "Cache Footprint" = "キャッシュ使用量";
@@ -167,30 +167,30 @@
 
 "HDR will be converted to SDR" = "HDRはSDRに変換されます";
 
-"HEVC (smaller)" = "HEVC（小さい）";
+"HEVC (smaller)" = "HEVC（容量が小さい）";
 
-"H.264 (compatible)" = "H.264（互換）";
+"H.264 (compatible)" = "H.264 / MP4（どこでも見れる）";
 
 "Photo output" = "写真の出力形式";
 
-"Automatic format" = "自動（JPEG・HEIC以外はPNG）";
+"Automatic format" = "自動（おすすめ）";
 
-"Keep EXIF and GPS" = "EXIF・位置情報を保持";
+"Keep EXIF and GPS" = "撮影日時・位置情報を残す";
 
 "PNG photos may be much larger" = "PNGは写真のファイルサイズが大幅に増える場合があります";
 
-"HEIC (smaller)" = "HEIC（小さい）";
+"HEIC (smaller)" = "HEIC（容量が小さい）";
 
-"JPEG (compatible)" = "JPEG（互換）";
+"JPEG (compatible)" = "JPEG（どこでも見れる）";
 
-"PNG (lossless)" = "PNG（可逆）";
+"PNG (lossless)" = "PNG（劣化なし・大容量）";
 "Estimated savings" = "推定削減容量";
 "Saved %d of %d, failed %d" = "保存成功 %1$d / %2$d件、失敗 %3$d件";
 "Discard unsaved results?" = "未保存の結果を破棄しますか？";
 "Discard" = "破棄";
 "Retry failed photos" = "失敗した写真を再圧縮";
 "Saving…" = "保存中…";
-"Include GPS location" = "GPS位置情報を含める";
+"Include GPS location" = "位置情報（GPS）も含める";
 "Only unused temporary files will be removed." = "使用中のファイルを除き、一時ファイルを削除します。";
 "Saved %@ (-%.1f%%)" = "%@ 削減 (-%.1f%%)";
 "Increased by %@ (+%.1f%%)" = "%@ 増加 (+%.1f%%)";
@@ -207,3 +207,36 @@
 "Start Conversion" = "変換を開始";
 "Video save failed" = "動画を保存できませんでした";
 "Minimum estimated size" = "必要容量の目安（最低）";
+
+/* --- Simplified Goal / Preset / Advanced Settings UI --- */
+"Purpose" = "目的";
+"Reduce File Size" = "容量を軽くする";
+"Play Anywhere" = "どこでも見れる形式にする";
+"Compatibility" = "互換性";
+"Compression Preset" = "圧縮プリセット";
+"High Quality (Light)" = "高画質（軽め）";
+"Standard (Recommended)" = "標準（おすすめ）";
+"Ultra Light (Compact)" = "超軽量（ガッツリ）";
+"Keeps original resolution while lightly optimizing file size (~90% quality)." = "解像度は基本維持、見た目を保ちつつ最適化します。";
+"Balances quality and file size (~75% quality). Recommended for everyday use." = "画質と容量のバランス重視。普段使いにおすすめです。";
+"Maximizes size reduction (~55% quality). Great for LINE, email, and quick sharing." = "LINE・メール送信向け。容量をガッツリ軽くします。";
+"Keeps original resolution while optimizing bitrate (Audio: AAC 192 kbps)." = "解像度は基本維持、見た目を保ちつつ最適化（音声：AAC 192 kbps）";
+"Balances quality and size. 4K videos auto-resize to Full HD (Audio: AAC 128 kbps)." = "画質と容量のバランス重視。4K動画は自動でフルHDへリサイズ（音声：AAC 128 kbps）";
+"For LINE & email sharing. Auto-resizes to HD for maximum savings (Audio: AAC 64 kbps)." = "LINE・メール送信向け。自動でHDへリサイズして軽量化（音声：AAC 64 kbps）";
+"Converts photos to JPEG format that can be opened on PC and Android while preserving quality as much as possible." = "PCやAndroidでも開ける形式（JPEG）に変換します。画質は極力落とさず変換します。";
+"Converts videos to universal MP4 (H.264) format playable on PC and Android while preserving quality as much as possible." = "PCやAndroidでも開ける形式（MP4 / H.264）に変換します。画質は極力落とさず変換します。";
+"Advanced Settings" = "詳細設定";
+"Resolution (Manual)" = "解像度（手動指定）";
+"Automatic (Preset)" = "自動（プリセットにおまかせ）";
+"Long edge 3840 px (4K / Ultra HD)" = "長辺 3840 px（4K・高精細）";
+"Long edge 1920 px (Full HD / Standard)" = "長辺 1920 px（フルHD・標準）";
+"Long edge 1280 px (SNS / LINE)" = "長辺 1280 px（SNS・LINE向け）";
+"Long edge 854 px (Email / Light)" = "長辺 854 px（メール・軽量）";
+"Long edge 640 px (Ultra Light)" = "長辺 640 px（超軽量）";
+"Output Format" = "出力形式";
+"MP4 / H.264 (Universal)" = "MP4 / H.264（どこでも見れる）";
+"Keep Date & Location" = "撮影日時・位置情報を残す";
+"Select from Photo Library" = "写真（カメラロール）から選択";
+"Supports JPEG, HEIC, and PNG.\nSelect multiple photos for batch processing." = "JPEG、HEIC、PNGに対応。\n複数選択してまとめて処理できます。";
+"Select Video from Photo Library" = "写真（カメラロール）から動画を選択";
+"Convert %lld Photos" = "%lld枚の写真を変換";

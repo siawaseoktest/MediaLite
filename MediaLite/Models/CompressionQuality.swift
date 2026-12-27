@@ -34,23 +34,59 @@ public enum CompressionStrength: String, CaseIterable, Codable, Sendable {
     public var displayName: String {
         switch self {
         case .low:
-            return "Low (High Quality)"
+            return "High Quality (Light)"
         case .medium:
-            return "Medium (Balanced)"
+            return "Standard (Recommended)"
         case .high:
-            return "High (Maximum Savings)"
+            return "Ultra Light (Compact)"
         }
     }
     
-    /// Detailed description of the compression trade-offs.
+    /// Detailed description of the photo compression trade-offs.
     public var localizedDescription: String {
         switch self {
         case .low:
-            return "Light compression (~90% quality). Preserves maximum detail, ideal for archival or printing."
+            return "Keeps original resolution while lightly optimizing file size (~90% quality)."
         case .medium:
-            return "Balanced compression (~75% quality). Greatly reduces file size with imperceptible quality loss."
+            return "Balances quality and file size (~75% quality). Recommended for everyday use."
         case .high:
-            return "Maximum compression (~55% quality). Maximizes storage savings, ideal for fast sharing or email."
+            return "Maximizes size reduction (~55% quality). Great for LINE, email, and quick sharing."
+        }
+    }
+
+    /// Detailed description for video compression preset including audio bitrate.
+    public var videoLocalizedDescription: String {
+        switch self {
+        case .low:
+            return "Keeps original resolution while optimizing bitrate (Audio: AAC 192 kbps)."
+        case .medium:
+            return "Balances quality and size. 4K videos auto-resize to Full HD (Audio: AAC 128 kbps)."
+        case .high:
+            return "For LINE & email sharing. Auto-resizes to HD for maximum savings (Audio: AAC 64 kbps)."
+        }
+    }
+
+    /// Recommended automatic resolution cap for photo compression when not overridden manually.
+    public var recommendedPhotoResolution: ResolutionLimit {
+        switch self {
+        case .low:
+            return .original
+        case .medium:
+            return .original
+        case .high:
+            return .fullHD
+        }
+    }
+
+    /// Recommended automatic resolution cap for video compression when not overridden manually.
+    public var recommendedVideoResolution: ResolutionLimit {
+        switch self {
+        case .low:
+            return .original
+        case .medium:
+            return .fullHD
+        case .high:
+            return .hd
         }
     }
     
@@ -73,9 +109,26 @@ public typealias CompressionQuality = CompressionStrength
 public enum ResolutionLimit: Int, CaseIterable, Sendable {
     case original = 0, ultraHD = 3840, fullHD = 1920, hd = 1280, sd = 854, compact = 640
 
-    var label: String {
-        if self == .original { return Formatters.localized("Original resolution") }
-        return String(format: Formatters.localized("Long edge %d px"), rawValue)
+    /// Localization key describing the resolution and typical use case.
+    public var labelKey: String {
+        switch self {
+        case .original:
+            return "Original resolution"
+        case .ultraHD:
+            return "Long edge 3840 px (4K / Ultra HD)"
+        case .fullHD:
+            return "Long edge 1920 px (Full HD / Standard)"
+        case .hd:
+            return "Long edge 1280 px (SNS / LINE)"
+        case .sd:
+            return "Long edge 854 px (Email / Light)"
+        case .compact:
+            return "Long edge 640 px (Ultra Light)"
+        }
+    }
+
+    public var label: String {
+        Formatters.localized(labelKey)
     }
 
     func size(for source: CGSize, video: Bool = false) -> CGSize {

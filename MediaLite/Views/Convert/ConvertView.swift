@@ -18,6 +18,7 @@ public struct ConvertView: View {
     @State private var confirmDiscard = false
     @State private var sizeDraft: String?
     @State private var importing = false
+    @State private var showAdvancedSettings = false
     @StateObject public var viewModel: ConvertViewModel
     
     public init(viewModel: ConvertViewModel? = nil) {
@@ -50,10 +51,7 @@ public struct ConvertView: View {
                 }
                 .padding(.horizontal, DesignSystem.Metrics.paddingMedium)
                 .padding(.top, DesignSystem.Metrics.paddingSmall)
-                .padding(.bottom, DesignSystem.Metrics.paddingLarge)
-            }
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: 60)
+                .padding(.bottom, DesignSystem.Metrics.scrollBottomPadding)
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.movie] + ["webm", "mkv"].compactMap { UTType(filenameExtension: $0) }, allowsMultipleSelection: true) { result in
                 viewModel.beginImport(result)
@@ -91,28 +89,31 @@ public struct ConvertView: View {
             selection: $viewModel.selectedPickerItem,
             matching: .videos
         ) {
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 ZStack {
                     Circle()
                         .fill(DesignSystem.Colors.accent.opacity(0.12))
-                        .frame(width: 72, height: 72)
+                        .frame(width: 68, height: 68)
                     
                     Image(systemName: "video.badge.plus")
-                        .font(.system(size: 32, weight: .semibold))
+                        .font(.system(size: 30, weight: .semibold))
                         .foregroundStyle(DesignSystem.Colors.accent)
                 }
                 
-                Text("Select Video to Convert")
+                Text("Select Video from Photo Library")
                     .font(DesignSystem.Fonts.headline)
                     .foregroundStyle(DesignSystem.Colors.primaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 
                 Text("Supports MOV, MP4, and HDR videos.\nReduce size or transcode to universal H.264/MP4.")
                     .font(DesignSystem.Fonts.subheadline)
                     .foregroundStyle(DesignSystem.Colors.secondaryText)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
+            .padding(.vertical, 32)
             .padding(.horizontal, DesignSystem.Metrics.cardPadding)
             .liquidGlassCard()
             .overlay {
@@ -129,36 +130,18 @@ public struct ConvertView: View {
     // MARK: - Configuration View
     
     private var configurationView: some View {
-        VStack(spacing: 20) {
-            if viewModel.optionCompress {
-                TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
-                if let info = viewModel.videoMetadata,
-                   let bytes = TargetSizeControl.committed(sizeDraft, current: viewModel.encoding.targetBytes),
-                   let minimum = EncodingSettings.minimumVideoBytes(seconds: info.duration, hasAudio: info.hasAudio),
-                   bytes < minimum {
-                    Label {
-                        Text("Minimum estimated size") + Text("  " + Formatters.formatBytes(minimum))
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle")
-                    }
-                    .foregroundStyle(.orange)
-                }
-            }
-            Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
-                ForEach(ResolutionLimit.allCases, id: \.self) { limit in
-                    Text(limit.label).tag(limit)
-                }
-            }
-            // Mode Selector
-            modeSelectorSection
-            
-            // Strength Selector
-            strengthSelectorSection.disabled(!viewModel.optionCompress)
+        VStack(spacing: 16) {
+            // Unified White Settings Card
+            settingsCard
             
             // Video Selection Drop Zone or Video Metadata Inspector Card
             if viewModel.selectedVideoURL == nil {
-                Button("Add from Files") { importing = true }
-                videoPickerDropZone
+                VStack(spacing: 12) {
+                    videoPickerDropZone
+                    AddFromFilesButton(accessibilityID: "videos_add_from_files_button") {
+                        importing = true
+                    }
+                }
             } else {
                 inspectorCard
             }
@@ -264,70 +247,170 @@ public struct ConvertView: View {
         .accessibilityIdentifier("video_inspector_card")
     }
     
-    // MARK: - Mode Selector Section
+    // MARK: - Unified Settings Card
     
-    private var modeSelectorSection: some View {
-        VStack {
-            Picker("Video mode", selection: Binding(
-                get: { viewModel.selectedMode },
-                set: { viewModel.applyModeSelection($0) }
-            )) {
-                ForEach(VideoProcessingMode.allCases, id: \.self) { mode in
-                    Text(LocalizedStringKey(mode.title)).tag(mode)
-                }
+    private var manualResolutionBinding: Binding<ResolutionLimit?> {
+        Binding(
+            get: {
+                (viewModel.hasUserCustomizedResolution || viewModel.encoding.resolution != .original)
+                    ? viewModel.encoding.resolution
+                    : nil
+            },
+            set: { newValue in
+                viewModel.setManualResolution(newValue)
             }
-            .accessibilityIdentifier("picker_video_mode")
-            if viewModel.selectedMode == .reduceSize {
-                Picker("Video codec", selection: $viewModel.encoding.codec) {
-                    Text("Automatic codec").tag(EncodingSettings.Codec.automatic)
-                    Text("HEVC (smaller)").tag(EncodingSettings.Codec.hevc)
-                    Text("H.264 (compatible)").tag(EncodingSettings.Codec.h264)
-                }
-            }
-            Picker("Frame rate limit", selection: $viewModel.encoding.fpsLimit) {
-                Text("Original frame rate").tag(0)
-                Text("30 FPS").tag(30)
-                Text("24 FPS").tag(24)
-            }
-            if viewModel.isHDRVideo {
-                Toggle("Convert HDR to SDR", isOn: Binding(
-                    get: { !viewModel.canKeepHDR || viewModel.optionToneMapping },
-                    set: { viewModel.optionToneMapping = $0 }
-                ))
-                .disabled(!viewModel.canKeepHDR)
-                if !viewModel.canKeepHDR {
-                    Text("HDR requires original resolution, HEVC and HLG or PQ.").font(.caption)
-                }
-            }
-        }
+        )
     }
 
-    // MARK: - Strength Selector Section
-    
-    private var strengthSelectorSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Compression Strength")
-                    .font(DesignSystem.Fonts.headline)
-                    .foregroundStyle(DesignSystem.Colors.primaryText)
-                
-                Spacer()
-                
-                Picker("Compression Strength", selection: $viewModel.selectedStrength) {
-                    ForEach(CompressionStrength.allCases, id: \.self) { strength in
-                        Text(LocalizedStringKey(strength.displayName)).tag(strength)
+    private var settingsCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // 1. Two-option Goal Selector
+            ProcessingGoalPicker(selection: viewModel.processingGoal) { goal in
+                viewModel.applyGoal(goal)
+            }
+
+            Divider().opacity(0.35)
+
+            // 2. Preset Selector (Compress) or Compatibility Guidance (Play Anywhere)
+            if viewModel.processingGoal == .compress {
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledPickerRow(
+                        "Compression Preset",
+                        selection: $viewModel.selectedStrength,
+                        accessibilityID: "picker_video_strength"
+                    ) {
+                        ForEach(CompressionStrength.allCases, id: \.self) { strength in
+                            Text(LocalizedStringKey(strength.displayName)).tag(strength)
+                        }
+                    }
+
+                    Text(LocalizedStringKey(viewModel.selectedStrength.videoLocalizedDescription))
+                        .font(DesignSystem.Fonts.caption)
+                        .foregroundStyle(DesignSystem.Colors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(DesignSystem.Colors.accent)
+                        .padding(.top, 1)
+
+                    Text("Converts videos to universal MP4 (H.264) format playable on PC and Android while preserving quality as much as possible.")
+                        .font(DesignSystem.Fonts.caption)
+                        .foregroundStyle(DesignSystem.Colors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Divider().opacity(0.35)
+
+            // 3. Collapsible Advanced Settings (closed by default)
+            AdvancedSettingsDisclosure(
+                isExpanded: $showAdvancedSettings,
+                accessibilityID: "videos_advanced_settings_toggle"
+            ) {
+                if viewModel.optionCompress {
+                    VStack(alignment: .leading, spacing: 8) {
+                        TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
+
+                        if let info = viewModel.videoMetadata,
+                           let bytes = TargetSizeControl.committed(sizeDraft, current: viewModel.encoding.targetBytes),
+                           let minimum = EncodingSettings.minimumVideoBytes(seconds: info.duration, hasAudio: info.hasAudio),
+                           bytes < minimum {
+                            Label {
+                                Text("Minimum estimated size") + Text("  " + Formatters.formatBytes(minimum))
+                            } icon: {
+                                Image(systemName: "exclamationmark.triangle")
+                            }
+                            .font(DesignSystem.Fonts.caption)
+                            .foregroundStyle(.orange)
+                        }
+                    }
+
+                    Divider().opacity(0.25)
+                }
+
+                LabeledPickerRow(
+                    "Resolution (Manual)",
+                    selection: manualResolutionBinding,
+                    accessibilityID: "picker_video_resolution"
+                ) {
+                    Text("Automatic (Preset)").tag(ResolutionLimit?.none)
+                    ForEach(ResolutionLimit.allCases, id: \.self) { limit in
+                        Text(LocalizedStringKey(limit.labelKey)).tag(Optional(limit))
                     }
                 }
-                .pickerStyle(.menu)
-                .tint(DesignSystem.Colors.accent)
-                .accessibilityIdentifier("picker_video_strength")
+
+                Divider().opacity(0.25)
+
+                if viewModel.processingGoal == .compress {
+                    LabeledPickerRow(
+                        "Output Format",
+                        selection: $viewModel.encoding.codec,
+                        accessibilityID: "picker_video_codec"
+                    ) {
+                        Text("Automatic codec").tag(EncodingSettings.Codec.automatic)
+                        Text("HEVC (smaller)").tag(EncodingSettings.Codec.hevc)
+                        Text("H.264 (compatible)").tag(EncodingSettings.Codec.h264)
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 12) {
+                        Text("Output Format")
+                            .font(DesignSystem.Fonts.body)
+                            .foregroundStyle(DesignSystem.Colors.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Spacer(minLength: 8)
+
+                        Text("MP4 / H.264 (Universal)")
+                            .font(DesignSystem.Fonts.subheadline)
+                            .foregroundStyle(DesignSystem.Colors.secondaryText)
+                    }
+                }
+
+                Divider().opacity(0.25)
+
+                LabeledPickerRow(
+                    "Frame rate limit",
+                    selection: $viewModel.encoding.fpsLimit,
+                    accessibilityID: "picker_video_fps"
+                ) {
+                    Text("Original frame rate").tag(0)
+                    Text("30 FPS").tag(30)
+                    Text("24 FPS").tag(24)
+                }
+
+                if viewModel.isHDRVideo {
+                    Divider().opacity(0.25)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle(isOn: Binding(
+                            get: { !viewModel.canKeepHDR || viewModel.optionToneMapping },
+                            set: { viewModel.optionToneMapping = $0 }
+                        )) {
+                            Text("Convert HDR to SDR")
+                                .font(DesignSystem.Fonts.body)
+                                .foregroundStyle(DesignSystem.Colors.primaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .tint(DesignSystem.Colors.accent)
+                        .disabled(!viewModel.canKeepHDR)
+                        .accessibilityIdentifier("toggle_hdr_to_sdr")
+
+                        if !viewModel.canKeepHDR {
+                            Text("HDR requires original resolution, HEVC and HLG or PQ.")
+                                .font(DesignSystem.Fonts.caption)
+                                .foregroundStyle(DesignSystem.Colors.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             }
-            
-            Text("AAC \(viewModel.selectedStrength.audioRate / 1000) kbps")
-                .font(.caption)
         }
         .padding(DesignSystem.Metrics.cardPadding)
         .liquidGlassCard()
+        .accessibilityIdentifier("videos_settings_card")
     }
     
     // MARK: - Converting View

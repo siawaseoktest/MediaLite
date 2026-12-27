@@ -24,6 +24,7 @@ public enum DesignSystem {
         public static let paddingMedium: CGFloat = 16.0
         public static let paddingLarge: CGFloat = 24.0
         public static let cardPadding: CGFloat = 18.0
+        public static let scrollBottomPadding: CGFloat = 120.0
         
         public static let borderDefaultOpacity: Double = 0.15
         public static let shadowRadius: CGFloat = 10.0
@@ -147,5 +148,200 @@ public extension View {
                 transaction.animation = animation
             }
         }
+    }
+}
+
+// MARK: - Shared Settings Card UI Components
+
+/// Two-option goal selector card shared across Photos and Videos screens.
+struct ProcessingGoalPicker: View {
+    let selection: ProcessingGoal
+    let onSelect: (ProcessingGoal) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Purpose")
+                .font(DesignSystem.Fonts.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(DesignSystem.Colors.secondaryText)
+
+            HStack(spacing: 10) {
+                ForEach(ProcessingGoal.allCases) { goal in
+                    let isSelected = (selection == goal)
+                    Button {
+                        onSelect(goal)
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: goal.iconName)
+                                .font(.title3)
+                                .foregroundStyle(isSelected ? DesignSystem.Colors.accent : DesignSystem.Colors.secondaryText)
+
+                            Text(LocalizedStringKey(goal.title))
+                                .font(DesignSystem.Fonts.subheadline)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(isSelected ? DesignSystem.Colors.primaryText : DesignSystem.Colors.secondaryText)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Text(LocalizedStringKey(goal.subtitle))
+                                .font(DesignSystem.Fonts.caption)
+                                .foregroundStyle(isSelected ? DesignSystem.Colors.accent : DesignSystem.Colors.secondaryText)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 8)
+                        .background {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(isSelected ? DesignSystem.Colors.accent.opacity(0.12) : Color.secondary.opacity(0.08))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? DesignSystem.Colors.accent : Color.clear,
+                                    lineWidth: 1.5
+                                )
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier("goal_option_\(goal.rawValue)")
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// iOS-standard horizontal setting row with a leading label and trailing accent-tinted menu picker.
+struct LabeledPickerRow<SelectionValue: Hashable, Content: View>: View {
+    let titleKey: LocalizedStringKey
+    @Binding var selection: SelectionValue
+    let accessibilityID: String?
+    let content: () -> Content
+
+    init(
+        _ titleKey: LocalizedStringKey,
+        selection: Binding<SelectionValue>,
+        accessibilityID: String? = nil,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.titleKey = titleKey
+        self._selection = selection
+        self.accessibilityID = accessibilityID
+        self.content = content
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(titleKey)
+                .font(DesignSystem.Fonts.body)
+                .foregroundStyle(DesignSystem.Colors.primaryText)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 8)
+
+            pickerView
+        }
+    }
+
+    @ViewBuilder
+    private var pickerView: some View {
+        if let accessibilityID {
+            Picker(titleKey, selection: $selection) {
+                content()
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(DesignSystem.Colors.accent)
+            .accessibilityIdentifier(accessibilityID)
+        } else {
+            Picker(titleKey, selection: $selection) {
+                content()
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .tint(DesignSystem.Colors.accent)
+        }
+    }
+}
+
+/// Collapsible Advanced Settings section placed inside the unified white settings card.
+struct AdvancedSettingsDisclosure<Content: View>: View {
+    @Binding var isExpanded: Bool
+    let accessibilityID: String
+    let content: () -> Content
+
+    init(
+        isExpanded: Binding<Bool>,
+        accessibilityID: String,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self._isExpanded = isExpanded
+        self.accessibilityID = accessibilityID
+        self.content = content
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button {
+                isExpanded.toggle()
+            } label: {
+                HStack {
+                    Text("Advanced Settings")
+                        .font(DesignSystem.Fonts.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(DesignSystem.Colors.secondaryText)
+
+                    Spacer()
+
+                    Image(systemName: "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(DesignSystem.Colors.secondaryText)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(accessibilityID)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 14) {
+                    content()
+                }
+                .padding(.top, 2)
+            }
+        }
+        .motionSafeAnimation(.easeInOut(duration: 0.2), value: isExpanded)
+    }
+}
+
+/// Secondary action button placed below the main photo/video picker drop zone.
+struct AddFromFilesButton: View {
+    let accessibilityID: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "folder.badge.plus")
+                    .font(.subheadline.weight(.semibold))
+                Text("Add from Files")
+                    .font(DesignSystem.Fonts.subheadline)
+                    .fontWeight(.medium)
+            }
+            .foregroundStyle(DesignSystem.Colors.accent)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .padding(.horizontal, DesignSystem.Metrics.paddingMedium)
+            .background {
+                RoundedRectangle(cornerRadius: DesignSystem.Metrics.buttonCornerRadius, style: .continuous)
+                    .fill(DesignSystem.Colors.accent.opacity(0.08))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
     }
 }

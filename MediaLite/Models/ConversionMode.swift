@@ -7,6 +7,46 @@
 
 import Foundation
 
+/// User-facing two-option processing goal shared by the Photos and Videos screens.
+public enum ProcessingGoal: String, CaseIterable, Codable, Sendable, Identifiable {
+    /// Optimize and reduce file size using simple presets.
+    case compress
+    /// Convert to a universally compatible format (JPEG / H.264 MP4) while preserving visual quality.
+    case compatibility
+
+    public var id: String { rawValue }
+
+    /// Primary label for the goal selector.
+    public var title: String {
+        switch self {
+        case .compress:
+            return "Reduce File Size"
+        case .compatibility:
+            return "Play Anywhere"
+        }
+    }
+
+    /// Short parenthetical subtitle clarifying the goal.
+    public var subtitle: String {
+        switch self {
+        case .compress:
+            return "Compress"
+        case .compatibility:
+            return "Compatibility"
+        }
+    }
+
+    /// SF Symbol representing this goal.
+    public var iconName: String {
+        switch self {
+        case .compress:
+            return "arrow.down.circle.fill"
+        case .compatibility:
+            return "checkmark.seal.fill"
+        }
+    }
+}
+
 /// Defines video processing modes supported by the MediaLite transcoding engine.
 public enum VideoProcessingMode: String, CaseIterable, Codable, Sendable {
     /// Reduce file size using the existing source codec and compression scaling.

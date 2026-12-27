@@ -17,6 +17,7 @@ public struct CompressView: View {
     @State private var confirmDiscard = false
     @State private var sizeDraft: String?
     @State private var importing = false
+    @State private var showAdvancedSettings = false
     @StateObject public var viewModel: CompressViewModel
     
     public init(viewModel: CompressViewModel? = nil) {
@@ -45,7 +46,7 @@ public struct CompressView: View {
                 }
                 .padding(.horizontal, DesignSystem.Metrics.paddingMedium)
                 .padding(.top, DesignSystem.Metrics.paddingSmall)
-                .padding(.bottom, DesignSystem.Metrics.paddingLarge)
+                .padding(.bottom, DesignSystem.Metrics.scrollBottomPadding)
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.jpeg, .heic, .heif, .png], allowsMultipleSelection: true) { result in
                 viewModel.beginImport(result)
@@ -65,48 +66,26 @@ public struct CompressView: View {
     // MARK: - Configuration & Selection View
     
     private var configurationView: some View {
-        VStack(spacing: 20) {
-            TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
-            Picker("Resolution limit", selection: $viewModel.encoding.resolution) {
-                ForEach(ResolutionLimit.allCases, id: \.self) { limit in
-                    Text(limit.label).tag(limit)
-                }
-            }
-            Picker("Photo output", selection: $viewModel.encoding.photoFormat) {
-                Text("Automatic format").tag(EncodingSettings.PhotoFormat.automatic)
-                Text("HEIC (smaller)").tag(EncodingSettings.PhotoFormat.heic)
-                Text("JPEG (compatible)").tag(EncodingSettings.PhotoFormat.jpeg)
-                Text("PNG (lossless)").tag(EncodingSettings.PhotoFormat.png)
-            }
-            Toggle("Preserve EXIF & Metadata", isOn: Binding(
-                get: { viewModel.encoding.keepMetadata },
-                set: {
-                    viewModel.metadataCustomized = true
-                    viewModel.encoding.keepMetadata = $0
-                    if !$0 { viewModel.encoding.keepLocation = false }
-                }
-            ))
-            if viewModel.encoding.keepMetadata {
-                Toggle("Include GPS location", isOn: $viewModel.encoding.keepLocation)
-            }
-            if viewModel.encoding.photoFormat == .png || viewModel.selectedItems.contains(where: {
-                viewModel.encoding.photoFormat.output(for: $0.format) == .png
-            }) {
-                Text("PNG photos may be much larger").foregroundStyle(.orange)
-            }
-            if viewModel.encoding.photoFormat != .png {
-                qualitySelectorSection
-            }
+        VStack(spacing: 16) {
+            // Unified White Settings Card
+            settingsCard
             
-            Button("Add from Files") { importing = true }
-            // Photo Picker Drop Zone
+            // Photo Picker Drop Zone or Selected Items
             if viewModel.selectedItems.isEmpty {
-                photoPickerDropZone
+                VStack(spacing: 12) {
+                    photoPickerDropZone
+                    AddFromFilesButton(accessibilityID: "photos_add_from_files_button") {
+                        importing = true
+                    }
+                }
             } else {
                 selectedItemsSection
+                AddFromFilesButton(accessibilityID: "photos_add_from_files_button") {
+                    importing = true
+                }
             }
             
-            // Compress Action Button
+            // Action Button
             if !viewModel.selectedItems.isEmpty {
                 Button {
                     viewModel.encoding.targetBytes = TargetSizeControl.committed(sizeDraft, current: viewModel.encoding.targetBytes)
@@ -114,10 +93,15 @@ public struct CompressView: View {
                     viewModel.startCompression()
                 } label: {
                     HStack {
-                        Image(systemName: "arrow.down.circle.fill")
+                        Image(systemName: viewModel.processingGoal == .compress ? "arrow.down.circle.fill" : "arrow.triangle.2.circlepath.circle.fill")
                             .font(.headline)
-                        Text("Compress \(viewModel.selectedItems.count) Photos")
-                            .font(DesignSystem.Fonts.headline)
+                        if viewModel.processingGoal == .compress {
+                            Text("Compress \(viewModel.selectedItems.count) Photos")
+                                .font(DesignSystem.Fonts.headline)
+                        } else {
+                            Text("Convert \(viewModel.selectedItems.count) Photos")
+                                .font(DesignSystem.Fonts.headline)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(DesignSystem.Metrics.paddingMedium)
@@ -130,37 +114,165 @@ public struct CompressView: View {
         }
     }
     
-    // MARK: - Quality Selector Section
+    // MARK: - Unified Settings Card
     
-    private var qualitySelectorSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Photo Quality")
-                    .font(DesignSystem.Fonts.headline)
-                    .foregroundStyle(DesignSystem.Colors.primaryText)
-                
-                Spacer()
-                
-                Picker("Photo Quality", selection: $viewModel.selectedQuality) {
-                    ForEach(CompressionStrength.allCases, id: \.self) { strength in
-                        Text(LocalizedStringKey(strength.displayName)).tag(strength)
+    private var manualResolutionBinding: Binding<ResolutionLimit?> {
+        Binding(
+            get: {
+                (viewModel.hasUserCustomizedResolution || viewModel.encoding.resolution != .original)
+                    ? viewModel.encoding.resolution
+                    : nil
+            },
+            set: { newValue in
+                viewModel.setManualResolution(newValue)
+            }
+        )
+    }
+
+    private var manualPhotoFormatBinding: Binding<EncodingSettings.PhotoFormat> {
+        Binding(
+            get: { viewModel.effectivePhotoFormat },
+            set: { newValue in
+                viewModel.setManualPhotoFormat(newValue)
+            }
+        )
+    }
+
+    private var showsPNGSizeWarning: Bool {
+        let format = viewModel.effectivePhotoFormat
+        return format == .png || viewModel.selectedItems.contains(where: {
+            format.output(for: $0.format) == .png
+        })
+    }
+
+    private var settingsCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // 1. Two-option Goal Selector
+            ProcessingGoalPicker(selection: viewModel.processingGoal) { goal in
+                viewModel.applyGoal(goal)
+            }
+
+            Divider().opacity(0.35)
+
+            // 2. Preset Selector (Compress) or Compatibility Guidance (Play Anywhere)
+            if viewModel.processingGoal == .compress {
+                if viewModel.effectivePhotoFormat != .png {
+                    VStack(alignment: .leading, spacing: 8) {
+                        LabeledPickerRow(
+                            "Compression Preset",
+                            selection: $viewModel.selectedQuality,
+                            accessibilityID: "picker_compression_quality"
+                        ) {
+                            ForEach(CompressionStrength.allCases, id: \.self) { strength in
+                                Text(LocalizedStringKey(strength.displayName)).tag(strength)
+                            }
+                        }
+                        .onChange(of: viewModel.selectedQuality) { _, _ in
+                            viewModel.hasUserCustomizedQuality = true
+                        }
+
+                        Text(LocalizedStringKey(viewModel.selectedQuality.localizedDescription))
+                            .font(DesignSystem.Fonts.caption)
+                            .foregroundStyle(DesignSystem.Colors.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text("PNG photos may be much larger")
+                        .font(DesignSystem.Fonts.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(DesignSystem.Colors.accent)
+                        .padding(.top, 1)
+
+                    Text("Converts photos to JPEG format that can be opened on PC and Android while preserving quality as much as possible.")
+                        .font(DesignSystem.Fonts.caption)
+                        .foregroundStyle(DesignSystem.Colors.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Divider().opacity(0.35)
+
+            // 3. Collapsible Advanced Settings (closed by default)
+            AdvancedSettingsDisclosure(
+                isExpanded: $showAdvancedSettings,
+                accessibilityID: "photos_advanced_settings_toggle"
+            ) {
+                TargetSizeControl(bytes: $viewModel.encoding.targetBytes, draft: $sizeDraft)
+
+                Divider().opacity(0.25)
+
+                LabeledPickerRow(
+                    "Resolution (Manual)",
+                    selection: manualResolutionBinding,
+                    accessibilityID: "picker_photo_resolution"
+                ) {
+                    Text("Automatic (Preset)").tag(ResolutionLimit?.none)
+                    ForEach(ResolutionLimit.allCases, id: \.self) { limit in
+                        Text(LocalizedStringKey(limit.labelKey)).tag(Optional(limit))
                     }
                 }
-                .pickerStyle(.menu)
-                .tint(DesignSystem.Colors.accent)
-                .onChange(of: viewModel.selectedQuality) { _, _ in
-                    viewModel.hasUserCustomizedQuality = true
+
+                Divider().opacity(0.25)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledPickerRow(
+                        "Output Format",
+                        selection: manualPhotoFormatBinding,
+                        accessibilityID: "picker_photo_format"
+                    ) {
+                        Text("Automatic format").tag(EncodingSettings.PhotoFormat.automatic)
+                        Text("HEIC (smaller)").tag(EncodingSettings.PhotoFormat.heic)
+                        Text("JPEG (compatible)").tag(EncodingSettings.PhotoFormat.jpeg)
+                        Text("PNG (lossless)").tag(EncodingSettings.PhotoFormat.png)
+                    }
+
+                    if showsPNGSizeWarning {
+                        Text("PNG photos may be much larger")
+                            .font(DesignSystem.Fonts.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .accessibilityIdentifier("picker_compression_quality")
+
+                Divider().opacity(0.25)
+
+                Toggle(isOn: Binding(
+                    get: { viewModel.encoding.keepMetadata },
+                    set: {
+                        viewModel.metadataCustomized = true
+                        viewModel.encoding.keepMetadata = $0
+                        if !$0 { viewModel.encoding.keepLocation = false }
+                    }
+                )) {
+                    Text("Keep Date & Location")
+                        .font(DesignSystem.Fonts.body)
+                        .foregroundStyle(DesignSystem.Colors.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .tint(DesignSystem.Colors.accent)
+                .accessibilityIdentifier("toggle_keep_metadata")
+
+                if viewModel.encoding.keepMetadata {
+                    Toggle(isOn: $viewModel.encoding.keepLocation) {
+                        Text("Include GPS location")
+                            .font(DesignSystem.Fonts.body)
+                            .foregroundStyle(DesignSystem.Colors.primaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .tint(DesignSystem.Colors.accent)
+                    .accessibilityIdentifier("toggle_keep_location")
+                }
             }
-            
-            Text(LocalizedStringKey(viewModel.selectedQuality.localizedDescription))
-                .font(DesignSystem.Fonts.caption)
-                .foregroundStyle(DesignSystem.Colors.secondaryText)
-                .padding(.horizontal, 2)
         }
         .padding(DesignSystem.Metrics.cardPadding)
         .liquidGlassCard()
+        .accessibilityIdentifier("photos_settings_card")
     }
     
     // MARK: - Photo Picker Drop Zone
@@ -171,28 +283,31 @@ public struct CompressView: View {
             maxSelectionCount: 0,
             matching: .images
         ) {
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 ZStack {
                     Circle()
                         .fill(DesignSystem.Colors.accent.opacity(0.12))
-                        .frame(width: 72, height: 72)
+                        .frame(width: 68, height: 68)
                     
                     Image(systemName: "photo.badge.plus")
-                        .font(.system(size: 32, weight: .semibold))
+                        .font(.system(size: 30, weight: .semibold))
                         .foregroundStyle(DesignSystem.Colors.accent)
                 }
                 
-                Text("Select Photos to Compress")
+                Text("Select from Photo Library")
                     .font(DesignSystem.Fonts.headline)
                     .foregroundStyle(DesignSystem.Colors.primaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                 
-                Text("Supports JPEG, HEIC, and PNG.\nSelect multiple photos for batch compression.")
+                Text("Supports JPEG, HEIC, and PNG.\nSelect multiple photos for batch processing.")
                     .font(DesignSystem.Fonts.subheadline)
                     .foregroundStyle(DesignSystem.Colors.secondaryText)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
+            .padding(.vertical, 32)
             .padding(.horizontal, DesignSystem.Metrics.cardPadding)
             .liquidGlassCard()
             .overlay {

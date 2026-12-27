@@ -88,7 +88,10 @@ public final class CompressViewModel: ObservableObject {
     }
 
     @Published public var encoding = EncodingSettings()
+    @Published public var processingGoal: ProcessingGoal = .compress
     @Published public var selectedQuality: CompressionStrength
+    @Published public var hasUserCustomizedResolution: Bool = false
+    @Published public var hasUserCustomizedFormat: Bool = false
     @Published public var selectedPickerItems: [PhotosPickerItem] = [] {
         didSet {
             if !selectedPickerItems.isEmpty {
@@ -156,6 +159,67 @@ public final class CompressViewModel: ObservableObject {
         guard !hasUserCustomizedQuality && !isProcessing && !isCompleted && selectedItems.isEmpty else { return }
         let currentSettings = AppSettings.load()
         self.selectedQuality = currentSettings.defaultCompressionStrength
+    }
+
+    // MARK: - Goal & Effective Encoding Resolution
+
+    /// Switches between size compression and universal JPEG compatibility modes.
+    public func applyGoal(_ goal: ProcessingGoal) {
+        processingGoal = goal
+        hasUserCustomizedFormat = false
+        encoding.photoFormat = (goal == .compatibility) ? .jpeg : .automatic
+        if !hasUserCustomizedResolution {
+            encoding.resolution = .original
+        }
+    }
+
+    /// Sets a manual resolution limit (`nil` restores automatic preset-based resolution).
+    public func setManualResolution(_ resolution: ResolutionLimit?) {
+        if let resolution {
+            hasUserCustomizedResolution = true
+            encoding.resolution = resolution
+        } else {
+            hasUserCustomizedResolution = false
+            encoding.resolution = .original
+        }
+    }
+
+    /// Sets an explicit output photo format from Advanced Settings.
+    public func setManualPhotoFormat(_ format: EncodingSettings.PhotoFormat) {
+        hasUserCustomizedFormat = true
+        encoding.photoFormat = format
+    }
+
+    /// Effective output photo format considering goal selection and manual override.
+    public var effectivePhotoFormat: EncodingSettings.PhotoFormat {
+        if hasUserCustomizedFormat || encoding.photoFormat != .automatic {
+            return encoding.photoFormat
+        }
+        return processingGoal == .compatibility ? .jpeg : .automatic
+    }
+
+    /// Effective resolution limit considering goal selection, preset, and manual override.
+    public var effectiveResolution: ResolutionLimit {
+        if hasUserCustomizedResolution || encoding.resolution != .original {
+            return encoding.resolution
+        }
+        guard processingGoal == .compress else {
+            return .original
+        }
+        return selectedQuality.recommendedPhotoResolution
+    }
+
+    /// Effective compression strength (compatibility mode prioritizes preserving visual quality).
+    public var effectiveCompressionStrength: CompressionStrength {
+        processingGoal == .compatibility ? .low : selectedQuality
+    }
+
+    /// Builds the resolved `EncodingSettings` passed into `PhotoCompressorProtocol`.
+    public func effectiveEncoding() -> EncodingSettings {
+        var resolved = encoding
+        resolved.photoFormat = effectivePhotoFormat
+        resolved.resolution = effectiveResolution
+        return resolved
     }
     
     // MARK: - Computed Statistics
@@ -314,13 +378,15 @@ public final class CompressViewModel: ObservableObject {
                 self.overallProgress = Double(idx) / Double(total)
                 
                 guard let sourceURL = item.url else { continue }
-                let ext = self.encoding.photoFormat.output(for: item.format).preferredFilenameExtension ?? "jpg"
+                let resolvedEncoding = self.effectiveEncoding()
+                let resolvedStrength = self.effectiveCompressionStrength
+                let ext = resolvedEncoding.photoFormat.output(for: item.format).preferredFilenameExtension ?? "jpg"
                 let destURL = self.tempFileManager.reserve(extension: ext, originalName: item.suggestedFileName)
                 
                 do {
-                    let result = try await self.compressor.configured(with: self.encoding).compressPhoto(
+                    let result = try await self.compressor.configured(with: resolvedEncoding).compressPhoto(
                         at: sourceURL,
-                        strength: self.selectedQuality,
+                        strength: resolvedStrength,
                         destinationURL: destURL
                     )
                     
@@ -341,7 +407,7 @@ public final class CompressViewModel: ObservableObject {
                         targetFormat: result.format.identifier,
                         originalByteSize: result.originalSize,
                         compressedByteSize: result.compressedSize,
-                        compressionStrength: self.selectedQuality,
+                        compressionStrength: resolvedStrength,
                         isSavedToLibrary: false
                     )
                     history.append(historyItem)

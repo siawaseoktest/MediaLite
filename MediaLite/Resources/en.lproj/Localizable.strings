@@ -207,3 +207,36 @@
 "Start Conversion" = "Start Conversion";
 "Video save failed" = "Video save failed";
 "Minimum estimated size" = "Minimum estimated size";
+
+/* --- Simplified Goal / Preset / Advanced Settings UI --- */
+"Purpose" = "Purpose";
+"Reduce File Size" = "Reduce File Size";
+"Play Anywhere" = "Play Anywhere";
+"Compatibility" = "Compatibility";
+"Compression Preset" = "Compression Preset";
+"High Quality (Light)" = "High Quality (Light)";
+"Standard (Recommended)" = "Standard (Recommended)";
+"Ultra Light (Compact)" = "Ultra Light (Compact)";
+"Keeps original resolution while lightly optimizing file size (~90% quality)." = "Keeps original resolution while lightly optimizing file size (~90% quality).";
+"Balances quality and file size (~75% quality). Recommended for everyday use." = "Balances quality and file size (~75% quality). Recommended for everyday use.";
+"Maximizes size reduction (~55% quality). Great for LINE, email, and quick sharing." = "Maximizes size reduction (~55% quality). Great for LINE, email, and quick sharing.";
+"Keeps original resolution while optimizing bitrate (Audio: AAC 192 kbps)." = "Keeps original resolution while optimizing bitrate (Audio: AAC 192 kbps).";
+"Balances quality and size. 4K videos auto-resize to Full HD (Audio: AAC 128 kbps)." = "Balances quality and size. 4K videos auto-resize to Full HD (Audio: AAC 128 kbps).";
+"For LINE & email sharing. Auto-resizes to HD for maximum savings (Audio: AAC 64 kbps)." = "For LINE & email sharing. Auto-resizes to HD for maximum savings (Audio: AAC 64 kbps).";
+"Converts photos to JPEG format that can be opened on PC and Android while preserving quality as much as possible." = "Converts photos to JPEG format that can be opened on PC and Android while preserving quality as much as possible.";
+"Converts videos to universal MP4 (H.264) format playable on PC and Android while preserving quality as much as possible." = "Converts videos to universal MP4 (H.264) format playable on PC and Android while preserving quality as much as possible.";
+"Advanced Settings" = "Advanced Settings";
+"Resolution (Manual)" = "Resolution (Manual)";
+"Automatic (Preset)" = "Automatic (Preset)";
+"Long edge 3840 px (4K / Ultra HD)" = "Long edge 3840 px (4K / Ultra HD)";
+"Long edge 1920 px (Full HD / Standard)" = "Long edge 1920 px (Full HD / Standard)";
+"Long edge 1280 px (SNS / LINE)" = "Long edge 1280 px (SNS / LINE)";
+"Long edge 854 px (Email / Light)" = "Long edge 854 px (Email / Light)";
+"Long edge 640 px (Ultra Light)" = "Long edge 640 px (Ultra Light)";
+"Output Format" = "Output Format";
+"MP4 / H.264 (Universal)" = "MP4 / H.264 (Universal)";
+"Keep Date & Location" = "Keep Date & Location";
+"Select from Photo Library" = "Select from Photo Library";
+"Supports JPEG, HEIC, and PNG.\nSelect multiple photos for batch processing." = "Supports JPEG, HEIC, and PNG.\nSelect multiple photos for batch processing.";
+"Select Video from Photo Library" = "Select Video from Photo Library";
+"Convert %lld Photos" = "Convert %lld Photos";

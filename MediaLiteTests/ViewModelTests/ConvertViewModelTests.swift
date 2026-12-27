@@ -19,6 +19,14 @@ private final class MockVideoProcessor: VideoProcessorProtocol, @unchecked Senda
     var resultDuration: Double = 10.0
     var compressedSizeMultiplier: Double = 0.4
     private(set) var processCallCount: Int = 0
+    private(set) var lastSettings: EncodingSettings?
+    private(set) var lastMode: VideoProcessingMode?
+    private(set) var lastStrength: CompressionStrength?
+
+    func configured(with settings: EncodingSettings) -> any VideoProcessorProtocol {
+        lastSettings = settings
+        return self
+    }
 
     func processVideo(
         at sourceURL: URL,
@@ -27,6 +35,8 @@ private final class MockVideoProcessor: VideoProcessorProtocol, @unchecked Senda
         destinationURL: URL
     ) -> (stream: AsyncStream<VideoProcessingProgress>, task: Task<VideoProcessingResult, Error>) {
         processCallCount += 1
+        lastMode = mode
+        lastStrength = strength
 
         let shouldFail = self.shouldFail
         let duration = self.resultDuration
@@ -467,5 +477,70 @@ extension ConvertViewModelTests {
         XCTAssertNil(model.selectedVideoURL)
         model.startConversion()
         XCTAssertFalse(model.isConverting)
+    }
+
+    @MainActor
+    func testGoalSelectionAndPresetAutoResolution() async throws {
+        let model = ConvertViewModel(
+            videoProcessor: mockProcessor,
+            historyStorage: historyStore,
+            photoLibrary: mockLibrary,
+            appSettings: AppSettings(defaultCompressionStrength: .medium, defaultVideoMode: .reduceSize)
+        )
+        defer { model.resetSelection() }
+
+        XCTAssertEqual(model.processingGoal, .compress)
+        XCTAssertEqual(model.effectiveResolution, .fullHD)
+
+        model.selectedStrength = .low
+        XCTAssertEqual(model.effectiveResolution, .original)
+
+        model.selectedStrength = .high
+        XCTAssertEqual(model.effectiveResolution, .hd)
+
+        let file = createTestVideoFile(named: "preset_hd.mov", byteCount: 60_000)
+        try await model.loadVideo(from: file)
+        model.startConversion()
+        for _ in 0..<200 where model.isConverting {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(model.isCompleted)
+        XCTAssertEqual(mockProcessor.lastSettings?.resolution, .hd)
+        XCTAssertEqual(mockProcessor.lastMode, .reduceSize)
+        XCTAssertEqual(mockProcessor.lastStrength, .high)
+
+        model.applyGoal(.compatibility)
+        XCTAssertEqual(model.processingGoal, .compatibility)
+        XCTAssertEqual(model.selectedMode, .improveCompatibility)
+        XCTAssertFalse(model.optionCompress)
+        XCTAssertTrue(model.optionUniversalMP4)
+        XCTAssertEqual(model.effectiveResolution, .original)
+    }
+
+    @MainActor
+    func testManualResolutionOverridesAutoPresetAndUpdatesCanKeepHDR() {
+        let model = ConvertViewModel(
+            videoProcessor: mockProcessor,
+            historyStorage: historyStore,
+            photoLibrary: mockLibrary,
+            appSettings: AppSettings(defaultCompressionStrength: .medium, defaultVideoMode: .reduceSize)
+        )
+
+        // Medium preset auto-caps to Full HD, so HDR cannot be kept without overriding resolution to original
+        XCTAssertEqual(model.effectiveResolution, .fullHD)
+        XCTAssertFalse(model.canKeepHDR)
+
+        model.setManualResolution(.original)
+        XCTAssertTrue(model.hasUserCustomizedResolution)
+        XCTAssertEqual(model.effectiveResolution, .original)
+        XCTAssertTrue(model.canKeepHDR)
+
+        model.setManualResolution(.compact)
+        XCTAssertEqual(model.effectiveResolution, .compact)
+        XCTAssertFalse(model.canKeepHDR)
+
+        model.setManualResolution(nil)
+        XCTAssertFalse(model.hasUserCustomizedResolution)
+        XCTAssertEqual(model.effectiveResolution, .fullHD)
     }
 }
