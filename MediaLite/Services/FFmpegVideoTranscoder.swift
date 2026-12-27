@@ -456,14 +456,16 @@ enum FFmpegVideoTranscoder {
         defer { var p: UnsafeMutablePointer<AVPacket>? = packet; av_packet_free(&p) }
 
         // Normalize timestamps so the earliest stream starts at zero.
-        let startOffset = [input.stream(input.videoIndex), input.audioIndex >= 0 ? input.stream(input.audioIndex) : nil]
-            .compactMap { $0 }
-            .map { stream -> Double in
-                stream.pointee.start_time == AV_NOPTS_VALUE
-                    ? 0
-                    : Double(stream.pointee.start_time) * av_q2d(stream.pointee.time_base)
-            }
-            .min() ?? 0
+        var activeStreams: [UnsafeMutablePointer<AVStream>] = []
+        if let video = input.stream(input.videoIndex) { activeStreams.append(video) }
+        if input.audioIndex >= 0, let audio = input.stream(input.audioIndex) {
+            activeStreams.append(audio)
+        }
+        let startOffset: Double = activeStreams.map { stream -> Double in
+            let startTime = stream.pointee.start_time
+            guard startTime != AV_NOPTS_VALUE else { return 0 }
+            return Double(startTime) * av_q2d(stream.pointee.time_base)
+        }.min() ?? 0
 
         func drainVideo() throws {
             while let frame = try videoDecoder.receive() {
@@ -528,7 +530,9 @@ enum FFmpegVideoTranscoder {
         private let frame: UnsafeMutablePointer<AVFrame>
 
         init(stream: UnsafeMutablePointer<AVStream>) throws {
-            let par = stream.pointee.codecpar
+            guard let par = stream.pointee.codecpar else {
+                throw VideoProcessingError.corruptVideo("Missing codec parameters")
+            }
             guard let codec = avcodec_find_decoder(par.pointee.codec_id),
                   let ctx = avcodec_alloc_context3(codec) else {
                 throw VideoProcessingError.corruptVideo(
@@ -623,7 +627,7 @@ enum FFmpegVideoTranscoder {
                 sws = sws_getContext(
                     frame.pointee.width, frame.pointee.height, srcFormat,
                     Int32(width), Int32(height), format,
-                    SWS_BILINEAR, nil, nil, nil)
+                    Int32(SWS_BILINEAR.rawValue), nil, nil, nil)
                 guard sws != nil else {
                     throw VideoProcessingError.transcodeFailed("Unsupported pixel format conversion")
                 }
@@ -665,7 +669,7 @@ enum FFmpegVideoTranscoder {
 
         private func configureColorspace(_ frame: UnsafeMutablePointer<AVFrame>) {
             guard let sws else { return }
-            let srcSpace = sws_getCoefficients(swsColorspace(frame.pointee.color_space))
+            let srcSpace = sws_getCoefficients(swsColorspace(frame.pointee.colorspace))
             let dstSpace = sws_getCoefficients(preserveHDR ? SWS_CS_BT2020 : SWS_CS_ITU709)
             let srcRange: Int32 = frame.pointee.color_range == AVCOL_RANGE_JPEG ? 1 : 0
             // NV12/P010 writer inputs are video-range.
@@ -686,7 +690,7 @@ enum FFmpegVideoTranscoder {
 
     private final class AudioResampler {
         struct Chunk { var data: Data; var frames: Int; var offset: Double }
-        private var swr: UnsafeMutablePointer<SwrContext>?
+        private var swr: OpaquePointer?
         private var nextPTS: Double?
 
         init(decoder: Decoder) throws {
@@ -697,16 +701,17 @@ enum FFmpegVideoTranscoder {
             if inLayout.nb_channels == 0 {
                 av_channel_layout_default(&inLayout, max(1, decoder.context.pointee.ch_layout.nb_channels))
             }
-            var ctx: UnsafeMutablePointer<SwrContext>?
+            var ctx: OpaquePointer?
             var result = swr_alloc_set_opts2(
                 &ctx, &outLayout, AV_SAMPLE_FMT_S16, 44100,
                 &inLayout, decoder.context.pointee.sample_fmt,
                 decoder.context.pointee.sample_rate, 0, nil)
             if result >= 0, let ctx { result = swr_init(ctx) }
-            guard result >= 0, let ctx else {
+            guard result >= 0, let initialized = ctx else {
+                swr_free(&ctx)
                 throw VideoProcessingError.transcodeFailed(Input.message(result))
             }
-            swr = ctx
+            swr = initialized
         }
 
         deinit { swr_free(&swr) }
@@ -717,19 +722,13 @@ enum FFmpegVideoTranscoder {
             nextPTS = max(nextPTS ?? pts, pts)
             let capacity = Int(swr_get_out_samples(swr, frame.pointee.nb_samples)) + 1024
             return try produce(capacity: capacity) { out in
-                var input: [UnsafePointer<UInt8>?] = (0..<8).map { index in
-                    switch index {
-                    case 0: return UnsafePointer(frame.pointee.data.0)
-                    case 1: return UnsafePointer(frame.pointee.data.1)
-                    case 2: return UnsafePointer(frame.pointee.data.2)
-                    case 3: return UnsafePointer(frame.pointee.data.3)
-                    case 4: return UnsafePointer(frame.pointee.data.4)
-                    case 5: return UnsafePointer(frame.pointee.data.5)
-                    case 6: return UnsafePointer(frame.pointee.data.6)
-                    default: return UnsafePointer(frame.pointee.data.7)
-                    }
-                }
-                return swr_convert(swr, &out, Int32(capacity), &input, frame.pointee.nb_samples)
+                let input: [UnsafePointer<UInt8>?] = [
+                    UnsafePointer(frame.pointee.data.0), UnsafePointer(frame.pointee.data.1),
+                    UnsafePointer(frame.pointee.data.2), UnsafePointer(frame.pointee.data.3),
+                    UnsafePointer(frame.pointee.data.4), UnsafePointer(frame.pointee.data.5),
+                    UnsafePointer(frame.pointee.data.6), UnsafePointer(frame.pointee.data.7)
+                ]
+                return swr_convert(swr, &out, Int32(capacity), input, frame.pointee.nb_samples)
             }
         }
 
@@ -884,7 +883,8 @@ enum FFmpegVideoTranscoder {
     }
 }
 
-// AVERROR(EAGAIN) / AVERROR_EOF equivalents without importing errno macros
-// that Swift cannot see.
+// C macros that Swift's Clang importer cannot bridge directly.
+// AV_NOPTS_VALUE is ((int64_t)UINT64_C(0x8000000000000000)) == Int64.min in libavutil/avutil.h.
+private let AV_NOPTS_VALUE = Int64.min
 private func AVERROR(_ code: Int32) -> Int32 { -code }
 private let AVERROR_EOF: Int32 = -541478725 // FFERRTAG('E','O','F',' ')
