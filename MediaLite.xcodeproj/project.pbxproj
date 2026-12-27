@@ -683,7 +683,7 @@
 				A10000012900003C00000001 /* SettingsViewModelTests.swift in Sources */,
 				A10000012900003D00000001 /* TabNavigationAndAccessibilityTests.swift in Sources */,
 				A10000012900003E00000001 /* Tier5_AdversarialHardeningTests.swift in Sources */,
-							F93200012900002700000001 /* FFmpegTranscoderTests.swift in Sources */,
+				F93200012900002700000001 /* FFmpegTranscoderTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -860,7 +860,7 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-	};
+
 /* Begin XCRemoteSwiftPackageReference section */
 		F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -904,6 +904,6 @@
 			productName = AetherLibswresample;
 		};
 /* End XCSwiftPackageProductDependency section */
-
+	};
 	rootObject = A10000002900000000000001 /* Project object */;
 }
