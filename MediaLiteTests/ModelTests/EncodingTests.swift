@@ -19,8 +19,16 @@ extension EncodingTests {
         XCTAssertEqual(try MediaFileImporter.type(for: "JPG", photo: true), .jpeg)
         XCTAssertEqual(try MediaFileImporter.type(for: "mov", photo: false), .quickTimeMovie)
         XCTAssertEqual(try MediaFileImporter.type(for: "mp4", photo: false), .mpeg4Movie)
-        for suffix in ["webm", "MKV", "txt", "png"] {
-            XCTAssertThrowsError(try MediaFileImporter.type(for: suffix, photo: false))
+        let webm = try MediaFileImporter.type(for: "webm", photo: false)
+        XCTAssertEqual(webm, try XCTUnwrap(UTType("org.webmproject.webm")))
+        XCTAssertTrue(webm.conforms(to: .movie))
+        let mkv = try MediaFileImporter.type(for: "MKV", photo: false)
+        XCTAssertEqual(mkv, try XCTUnwrap(UTType("org.matroska.mkv")))
+        XCTAssertTrue(mkv.conforms(to: .movie))
+        for suffix in ["txt", "png"] {
+            XCTAssertThrowsError(try MediaFileImporter.type(for: suffix, photo: false)) { error in
+                XCTAssertEqual(error as? MediaFileImporter.Failure, .unsupported)
+            }
         }
     }
 }
