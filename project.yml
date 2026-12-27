@@ -39,6 +39,16 @@ targets:
     dependencies:
       - package: FFmpegBuild-SPM
         product: AetherFFmpegBuild
+      - package: FFmpegBuild-SPM
+        product: AetherLibavformat
+      - package: FFmpegBuild-SPM
+        product: AetherLibavcodec
+      - package: FFmpegBuild-SPM
+        product: AetherLibavutil
+      - package: FFmpegBuild-SPM
+        product: AetherLibswscale
+      - package: FFmpegBuild-SPM
+        product: AetherLibswresample
     settings:
       base:
         PRODUCT_NAME: MediaLite

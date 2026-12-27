@@ -74,6 +74,11 @@
 		A10000012900009000000001 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000022900009000000001 /* Localizable.strings */; };
 		A10000012900009300000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000022900009300000001 /* InfoPlist.strings */; };
 		F93000032900000100000001 /* AetherFFmpegBuild in Frameworks */ = {isa = PBXBuildFile; productRef = F93000022900000100000001 /* AetherFFmpegBuild */; };
+		F93000142900000100000001 /* AetherLibavformat in Frameworks */ = {isa = PBXBuildFile; productRef = F93000042900000100000001 /* AetherLibavformat */; };
+		F93000152900000100000001 /* AetherLibavcodec in Frameworks */ = {isa = PBXBuildFile; productRef = F93000052900000100000001 /* AetherLibavcodec */; };
+		F93000162900000100000001 /* AetherLibavutil in Frameworks */ = {isa = PBXBuildFile; productRef = F93000062900000100000001 /* AetherLibavutil */; };
+		F93000172900000100000001 /* AetherLibswscale in Frameworks */ = {isa = PBXBuildFile; productRef = F93000072900000100000001 /* AetherLibswscale */; };
+		F93000182900000100000001 /* AetherLibswresample in Frameworks */ = {isa = PBXBuildFile; productRef = F93000082900000100000001 /* AetherLibswresample */; };
 		F93100012900002400000001 /* FFmpegVideoTranscoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93100022900002400000001 /* FFmpegVideoTranscoder.swift */; };
 		F93200012900002700000001 /* FFmpegTranscoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93200022900002700000001 /* FFmpegTranscoderTests.swift */; };
 /* End PBXBuildFile section */
@@ -170,6 +175,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				F93000032900000100000001 /* AetherFFmpegBuild in Frameworks */,
+				F93000142900000100000001 /* AetherLibavformat in Frameworks */,
+				F93000152900000100000001 /* AetherLibavcodec in Frameworks */,
+				F93000162900000100000001 /* AetherLibavutil in Frameworks */,
+				F93000172900000100000001 /* AetherLibswscale in Frameworks */,
+				F93000182900000100000001 /* AetherLibswresample in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -494,6 +504,11 @@
 			name = MediaLite;
 			packageProductDependencies = (
 				F93000022900000100000001 /* AetherFFmpegBuild */,
+				F93000042900000100000001 /* AetherLibavformat */,
+				F93000052900000100000001 /* AetherLibavcodec */,
+				F93000062900000100000001 /* AetherLibavutil */,
+				F93000072900000100000001 /* AetherLibswscale */,
+				F93000082900000100000001 /* AetherLibswresample */,
 			);
 			productName = MediaLite;
 			productReference = A10000052900000100000001 /* MediaLite.app */;
@@ -629,7 +644,12 @@
 				A10000012900003500000001 /* HistoryView.swift in Sources */,
 				A10000012900003600000001 /* SettingsViewModel.swift in Sources */,
 				A10000012900003700000001 /* SettingsView.swift in Sources */,
-							F93100012900002400000001 /* FFmpegVideoTranscoder.swift in Sources */,
+							F93000142900000100000001 /* AetherLibavformat in Frameworks */ = {isa = PBXBuildFile; productRef = F93000042900000100000001 /* AetherLibavformat */; };
+		F93000152900000100000001 /* AetherLibavcodec in Frameworks */ = {isa = PBXBuildFile; productRef = F93000052900000100000001 /* AetherLibavcodec */; };
+		F93000162900000100000001 /* AetherLibavutil in Frameworks */ = {isa = PBXBuildFile; productRef = F93000062900000100000001 /* AetherLibavutil */; };
+		F93000172900000100000001 /* AetherLibswscale in Frameworks */ = {isa = PBXBuildFile; productRef = F93000072900000100000001 /* AetherLibswscale */; };
+		F93000182900000100000001 /* AetherLibswresample in Frameworks */ = {isa = PBXBuildFile; productRef = F93000082900000100000001 /* AetherLibswresample */; };
+		F93100012900002400000001 /* FFmpegVideoTranscoder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -862,6 +882,31 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */;
 			productName = AetherFFmpegBuild;
+		};
+		F93000042900000100000001 /* AetherLibavformat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */;
+			productName = AetherLibavformat;
+		};
+		F93000052900000100000001 /* AetherLibavcodec */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */;
+			productName = AetherLibavcodec;
+		};
+		F93000062900000100000001 /* AetherLibavutil */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */;
+			productName = AetherLibavutil;
+		};
+		F93000072900000100000001 /* AetherLibswscale */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */;
+			productName = AetherLibswscale;
+		};
+		F93000082900000100000001 /* AetherLibswresample */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */;
+			productName = AetherLibswresample;
 		};
 /* End XCSwiftPackageProductDependency section */
 
