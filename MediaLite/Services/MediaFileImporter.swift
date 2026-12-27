@@ -28,7 +28,7 @@ enum MediaFileImporter {
 
     static func type(for suffix: String, photo: Bool) throws -> UTType {
         let ext = suffix.lowercased()
-        guard !["webm", "mkv", "m3u8", "m3u"].contains(ext),
+        guard !["m3u8", "m3u"].contains(ext),
               let type = UTType(filenameExtension: ext),
               photo ? type.conforms(to: .image) : type.conforms(to: .movie) else {
             throw Failure.unsupported
@@ -65,8 +65,10 @@ enum MediaFileImporter {
                 item.originalFileName = url.lastPathComponent
                 return item
             }
-            let asset = AVURLAsset(url: local)
-            guard try await asset.load(.isPlayable) else { throw Failure.movie }
+            if !FFmpegVideoTranscoder.requiresFFmpeg(local) {
+                let asset = AVURLAsset(url: local)
+                guard try await asset.load(.isPlayable) else { throw Failure.movie }
+            }
             let info = try await VideoProcessorService().inspectVideo(at: local)
             var item = MediaItem(url: local, format: type, originalDimensions: info.naturalSize,
                              duration: info.duration, byteSize: Int64(bytes), state: .queued)

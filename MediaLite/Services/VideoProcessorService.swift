@@ -178,6 +178,11 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
             throw VideoProcessingError.zeroByteFile(sourceURL)
         }
 
+        // Matroska/WebM containers are not readable by AVFoundation.
+        if FFmpegVideoTranscoder.requiresFFmpeg(sourceURL) {
+            return try FFmpegVideoTranscoder.inspect(at: sourceURL)
+        }
+
         let asset = AVURLAsset(url: sourceURL)
 
         // 1. Check video tracks first: audio-only containers fail fast with .noVideoTrack
@@ -332,6 +337,13 @@ public final class VideoProcessorService: VideoProcessorProtocol, @unchecked Sen
 
         try Task.checkCancellation()
         continuation?.yield(VideoProcessingProgress(fractionCompleted: 0.05, description: "Inspecting video tracks"))
+
+        if FFmpegVideoTranscoder.requiresFFmpeg(sourceURL) {
+            return try await FFmpegVideoTranscoder.transcode(
+                sourceURL: sourceURL, mode: mode, strength: strength,
+                settings: settings, destinationURL: destinationURL,
+                originalByteSize: originalByteSize, continuation: continuation)
+        }
 
         // 3. Load asset and tracks
         let asset = AVURLAsset(url: sourceURL)

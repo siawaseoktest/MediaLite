@@ -55,7 +55,7 @@ public struct ConvertView: View {
             .safeAreaInset(edge: .bottom) {
                 Color.clear.frame(height: 60)
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.movie], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.movie] + ["webm", "mkv"].compactMap { UTType(filenameExtension: $0) }, allowsMultipleSelection: true) { result in
                 viewModel.beginImport(result)
             }
             .confirmationDialog("Discard unsaved results?", isPresented: $confirmDiscard, titleVisibility: .visible) {

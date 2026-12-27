@@ -74,6 +74,7 @@
 		A10000012900009000000001 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000022900009000000001 /* Localizable.strings */; };
 		A10000012900009300000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000022900009300000001 /* InfoPlist.strings */; };
 		F93000032900000100000001 /* AetherFFmpegBuild in Frameworks */ = {isa = PBXBuildFile; productRef = F93000022900000100000001 /* AetherFFmpegBuild */; };
+		F93100012900002400000001 /* FFmpegVideoTranscoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F93100022900002400000001 /* FFmpegVideoTranscoder.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -158,6 +159,7 @@
 		A10000022900009200000001 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		A10000022900009400000001 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A10000022900009500000001 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		F93100022900002400000001 /* FFmpegVideoTranscoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegVideoTranscoder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -230,6 +232,7 @@
 				A10000022900002100000001 /* PhotoCompressorService.swift */,
 				F91000022900002100000001 /* MediaFileImporter.swift */,
 				A10000022900002400000001 /* VideoProcessorService.swift */,
+				F93100022900002400000001 /* FFmpegVideoTranscoder.swift */,
 				A10000022900002500000001 /* HistoryStorageService.swift */,
 				A10000022900002600000001 /* PhotoLibraryService.swift */,
 			);
@@ -623,6 +626,7 @@
 				A10000012900003500000001 /* HistoryView.swift in Sources */,
 				A10000012900003600000001 /* SettingsViewModel.swift in Sources */,
 				A10000012900003700000001 /* SettingsView.swift in Sources */,
+							F93100012900002400000001 /* FFmpegVideoTranscoder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
