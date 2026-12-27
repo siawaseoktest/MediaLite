@@ -73,6 +73,7 @@
 		A10000012900003E00000001 /* Tier5_AdversarialHardeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000022900003E00000001 /* Tier5_AdversarialHardeningTests.swift */; };
 		A10000012900009000000001 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000022900009000000001 /* Localizable.strings */; };
 		A10000012900009300000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A10000022900009300000001 /* InfoPlist.strings */; };
+		F93000032900000100000001 /* AetherFFmpegBuild in Frameworks */ = {isa = PBXBuildFile; productRef = F93000022900000100000001 /* AetherFFmpegBuild */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -164,6 +165,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F93000032900000100000001 /* AetherFFmpegBuild in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -484,6 +486,9 @@
 			dependencies = (
 			);
 			name = MediaLite;
+			packageProductDependencies = (
+				F93000022900000100000001 /* AetherFFmpegBuild */,
+			);
 			productName = MediaLite;
 			productReference = A10000052900000100000001 /* MediaLite.app */;
 			productType = "com.apple.product-type.application";
@@ -534,6 +539,9 @@
 				Base,
 			);
 			mainGroup = A10000072900000000000001;
+			packageReferences = (
+				F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */,
+			);
 			productRefGroup = A10000072900000300000001 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -830,5 +838,24 @@
 		};
 /* End XCConfigurationList section */
 	};
+/* Begin XCRemoteSwiftPackageReference section */
+		F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/superuser404notfound/FFmpegBuild-SPM";
+			requirement = {
+				kind = exactVersion;
+				version = 4.4.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F93000022900000100000001 /* AetherFFmpegBuild */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F93000012900000100000001 /* XCRemoteSwiftPackageReference "FFmpegBuild-SPM" */;
+			productName = AetherFFmpegBuild;
+		};
+/* End XCSwiftPackageProductDependency section */
+
 	rootObject = A10000002900000000000001 /* Project object */;
 }

@@ -22,6 +22,11 @@ settings:
     CLANG_ENABLE_MODULES: YES
     SWIFT_OPTIMIZATION_LEVEL: "-O"
 
+packages:
+  FFmpegBuild-SPM:
+    url: https://github.com/superuser404notfound/FFmpegBuild-SPM
+    exactVersion: 4.4.0
+
 targets:
   MediaLite:
     type: application
@@ -31,6 +36,9 @@ targets:
       - path: MediaLite
     info:
       path: MediaLite/Resources/Info.plist
+    dependencies:
+      - package: FFmpegBuild-SPM
+        product: AetherFFmpegBuild
     settings:
       base:
         PRODUCT_NAME: MediaLite
